@@ -1,6 +1,6 @@
 import { getStoredToken, saveSession, clearSession } from './session-storage';
 
-const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5000/api';
+const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://192.168.1.10:5000/api';
 export const API_BASE_URL = `${configuredApiUrl.replace(/\/+$/, '').replace(/\/api$/, '')}/api`;
 const API_ORIGIN = API_BASE_URL.replace(/\/api$/, '');
 
@@ -23,6 +23,7 @@ export type TicketCategory = {
   kuota: number;
   terjual: number;
   sisa_kuota?: number;
+  area?: string | null;
 };
 
 export type EventItem = {
@@ -35,6 +36,8 @@ export type EventItem = {
   image_url?: string | null;
   banner?: string | null;
   status: 'draft' | 'aktif' | 'ditutup' | 'selesai';
+  kategori_event?: string | null;
+  venue_layout?: string | null;
   artis?: {
     id: number;
     nama: string;
@@ -62,6 +65,7 @@ export type Order = {
   bukti_bayar: string | null;
   payment_url?: string | null;
   payment_status?: string | null;
+  batas_bayar?: string | null;
   kode_tiket: string | null;
   tiket?: OrderTicket[];
   createdAt?: string;
@@ -162,6 +166,16 @@ export async function uploadAvatar(uri: string, fileName: string, mimeType: stri
   const blob = await fileResponse.blob();
   formData.append('avatar', blob.slice(0, blob.size, mimeType), fileName);
   return request<AuthUser>('/auth/avatar', { method: 'POST', body: formData });
+}
+
+/** POST /pesanan/:id/bayar — unggah bukti pembayaran (field: bukti_bayar), sama dengan website. */
+export async function uploadPaymentProof(id: number, uri: string, fileName: string, mimeType: string) {
+  const fileResponse = await fetch(uri);
+  if (!fileResponse.ok) throw new Error('Bukti pembayaran gagal dibaca.');
+  const formData = new FormData();
+  const blob = await fileResponse.blob();
+  formData.append('bukti_bayar', blob.slice(0, blob.size, mimeType), fileName);
+  return request<Order>(`/pesanan/${id}/bayar`, { method: 'POST', body: formData });
 }
 
 export async function fetchEvents() {

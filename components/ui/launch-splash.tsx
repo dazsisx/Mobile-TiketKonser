@@ -86,7 +86,7 @@ export default function LaunchSplash({
 
 const styles = StyleSheet.create({
   screen: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     zIndex: 9999,
     elevation: 50,
     backgroundColor: '#FFFBF5',

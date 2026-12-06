@@ -2,6 +2,18 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import {
+  BigShoulders_700Bold,
+  BigShoulders_800ExtraBold,
+  BigShoulders_900Black,
+} from '@expo-google-fonts/big-shoulders';
+import {
+  InstrumentSans_400Regular,
+  InstrumentSans_500Medium,
+  InstrumentSans_600SemiBold,
+  InstrumentSans_700Bold,
+} from '@expo-google-fonts/instrument-sans';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
@@ -17,19 +29,32 @@ function RootNavigator() {
   const router = useRouter();
   const segments = useSegments();
 
+  // Font merek (judul condensed Big Shoulders + Instrument Sans) sama dengan website.
+  // Bila gagal dimuat, aplikasi tetap jalan dengan font sistem.
+  const [fontsLoaded, fontError] = useFonts({
+    BigShoulders_700Bold,
+    BigShoulders_800ExtraBold,
+    BigShoulders_900Black,
+    InstrumentSans_400Regular,
+    InstrumentSans_500Medium,
+    InstrumentSans_600SemiBold,
+    InstrumentSans_700Bold,
+  });
+  const fontsReady = fontsLoaded || Boolean(fontError);
+
   useEffect(() => {
-    // Hide native splash once JS and AuthContext are ready
-    if (!isLoading) {
+    // Hide native splash once JS, fonts and AuthContext are ready
+    if (!isLoading && fontsReady) {
       void SplashScreen.hideAsync();
     }
-  }, [isLoading]);
+  }, [isLoading, fontsReady]);
 
   useEffect(() => {
     // Jangan redirect saat splash masih aktif
     if (isLoading || isSplashVisible) return;
 
     const inAuth = segments[0] === '(auth)';
-    const authEntry = inAuth && ['welcome', 'login', 'register'].includes(segments[1] ?? '');
+    const authEntry = inAuth && ['welcome', 'login', 'register'].includes((segments as string[])[1] ?? '');
     const isPublicRoute = inAuth || segments[0] === 'legal';
 
     if (!user && !isPublicRoute) {
@@ -39,6 +64,8 @@ function RootNavigator() {
       router.replace('/(tabs)');
     }
   }, [isLoading, isSplashVisible, router, segments, user]);
+
+  if (!fontsReady) return null;
 
   return (
     <>

@@ -3,7 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Link, useRouter } from 'expo-router';
 
+import { BackPill } from '@/components/ui/brand';
 import { AppScreen, ScreenTitle } from '@/components/ui/mobile-ui';
+import { Brand } from '@/constants/theme';
 
 type LegalSection = {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -116,9 +118,9 @@ export default function MobileLegal({ variant }: { variant: 'terms' | 'privacy' 
 
   return (
     <AppScreen>
-      <Pressable onPress={() => router.back()} style={styles.back}>
-        <Text style={styles.backText}>‹  Kembali</Text>
-      </Pressable>
+      <View style={styles.back}>
+        <BackPill dark={false} onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))} />
+      </View>
       <ScreenTitle
         eyebrow="Legalitas"
         title={isTerms ? 'Syarat & Ketentuan' : 'Kebijakan Privasi'}
@@ -151,7 +153,7 @@ export default function MobileLegal({ variant }: { variant: 'terms' | 'privacy' 
                 onPress={() => setOpenIndex(isOpen ? -1 : index)}
                 style={styles.sectionButton}>
                 <View style={styles.iconBox}>
-                  <MaterialIcons name={section.icon} size={19} color="#0F766E" />
+                  <MaterialIcons name={section.icon} size={19} color={Brand.gold} />
                 </View>
                 <View style={styles.sectionText}>
                   <Text style={styles.sectionTitle}>{index + 1}. {section.title}</Text>
@@ -178,22 +180,21 @@ export default function MobileLegal({ variant }: { variant: 'terms' | 'privacy' 
 }
 
 const styles = StyleSheet.create({
-  back: { paddingVertical: 8, marginBottom: 8 },
-  backText: { color: '#0F766E', fontSize: 13, fontWeight: '800' },
-  switcher: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  switchItem: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 18, paddingHorizontal: 13, paddingVertical: 8 },
-  switchActive: { backgroundColor: '#0F766E', borderColor: '#0F766E' },
-  switchText: { color: '#6B7280', fontSize: 10, fontWeight: '700' },
+  back: { marginBottom: 18 },
+  switcher: { flexDirection: 'row', gap: 9, marginTop: 4, marginBottom: 18 },
+  switchItem: { borderWidth: 1.5, borderColor: Brand.line, borderRadius: 999, paddingHorizontal: 17, minHeight: 42, justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  switchActive: { backgroundColor: Brand.teal, borderColor: Brand.teal },
+  switchText: { color: Brand.ink, fontSize: 13.5, fontWeight: '600' },
   switchTextActive: { color: '#FFFFFF' },
-  list: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 16, overflow: 'hidden' },
-  section: { borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
-  sectionButton: { minHeight: 69, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, paddingVertical: 12, gap: 10 },
-  iconBox: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center' },
+  list: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line, borderRadius: 16, overflow: 'hidden' },
+  section: { borderBottomWidth: 1, borderBottomColor: Brand.line },
+  sectionButton: { minHeight: 72, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, gap: 12 },
+  iconBox: { width: 38, height: 38, borderRadius: 10, backgroundColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
   sectionText: { flex: 1 },
-  sectionTitle: { color: '#1F2937', fontSize: 12, fontWeight: '800' },
-  summary: { color: '#9CA3AF', fontSize: 10, marginTop: 3 },
-  detail: { paddingLeft: 59, paddingRight: 18, paddingBottom: 16, gap: 8 },
-  body: { color: '#6B7280', fontSize: 12, lineHeight: 19, flexShrink: 1 },
-  bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  bulletDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#0F766E', marginTop: 7 },
+  sectionTitle: { color: Brand.ink, fontSize: 15, fontWeight: '700' },
+  summary: { color: Brand.gray, fontSize: 12.5, marginTop: 3 },
+  detail: { paddingLeft: 64, paddingRight: 18, paddingBottom: 18, gap: 8 },
+  body: { color: '#4B5563', fontSize: 14, lineHeight: 22, flexShrink: 1 },
+  bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+  bulletDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Brand.gold, marginTop: 8 },
 });

@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { Kicker } from '@/components/ui/brand';
 import { Link } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
@@ -10,14 +11,16 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { Brand, Display } from '@/constants/theme';
+
 const colors = {
-  background: '#FFFBF5',
-  card: '#FFFFFF',
-  text: '#1F2937',
-  muted: '#6B7280',
-  border: '#E5E7EB',
-  teal: '#0F766E',
-  amber: '#F59E0B',
+  background: Brand.paper,
+  card: Brand.surface,
+  text: Brand.ink,
+  muted: Brand.gray,
+  border: Brand.line,
+  teal: Brand.teal,
+  amber: Brand.gold,
 };
 
 export function AppScreen({
@@ -73,8 +76,9 @@ export function ScreenTitle({
     <Animated.View
       entering={FadeInDown.springify().damping(18).stiffness(115)}
       style={styles.titleBlock}>
-      {eyebrow ? <Text style={styles.eyebrow}>{eyebrow.toUpperCase()}</Text> : null}
+      {eyebrow ? <Kicker>{eyebrow}</Kicker> : null}
       <Text style={styles.title}>{title}</Text>
+      <View style={styles.titleBar} />
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </Animated.View>
   );
@@ -124,7 +128,9 @@ export function PrimaryButton({
         accessibilityRole="button"
         disabled={isDisabled}
         onPress={onPress}
+        // eslint-disable-next-line react-hooks/immutability
         onPressIn={() => { scale.value = withSpring(0.96, { damping: 13, stiffness: 170 }); }}
+        // eslint-disable-next-line react-hooks/immutability
         onPressOut={() => { scale.value = withSpring(1, { damping: 13, stiffness: 170 }); }}
         style={[
           styles.button,
@@ -133,9 +139,9 @@ export function PrimaryButton({
           isDisabled && styles.buttonDisabled,
         ]}>
         {loading ? (
-          <ActivityIndicator color={variant === 'outline' ? colors.teal : '#FFFFFF'} />
+          <ActivityIndicator color={variant === 'outline' ? colors.text : Brand.paper} />
         ) : (
-          <Text style={[styles.buttonText, variant === 'outline' && styles.buttonOutlineText]}>
+          <Text style={[styles.buttonText, variant === 'outline' && styles.buttonOutlineText, variant === 'danger' && { color: Brand.danger }]}>
             {label}
           </Text>
         )}
@@ -172,7 +178,7 @@ export function ErrorBanner({ message }: { message: string }) {
 export function LoadingState({ label = 'Memuat...' }: { label?: string }) {
   return (
     <View style={styles.loading}>
-      <ActivityIndicator color={colors.teal} size="large" />
+      <ActivityIndicator color={Brand.gold} size="large" />
       <Text style={styles.subtitle}>{label}</Text>
     </View>
   );
@@ -198,19 +204,15 @@ const styles = StyleSheet.create({
   titleBlock: {
     marginBottom: 22,
   },
-  eyebrow: {
-    color: colors.amber,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-    marginBottom: 7,
-  },
   title: {
     color: colors.text,
-    fontSize: 27,
-    fontWeight: '800',
-    letterSpacing: -0.5,
+    fontFamily: Display.black,
+    textTransform: 'uppercase',
+    fontSize: 44,
+    lineHeight: 42,
+    marginTop: 8,
   },
+  titleBar: { width: 44, height: 4, borderRadius: 4, marginTop: 9, backgroundColor: Brand.gold },
   subtitle: {
     color: colors.muted,
     fontSize: 13,
@@ -221,19 +223,22 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   fieldLabel: {
-    color: colors.text,
-    fontSize: 12,
+    color: Brand.gray,
+    fontSize: 11,
     fontWeight: '700',
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
   },
   field: {
-    minHeight: 49,
+    minHeight: 51,
     borderRadius: 13,
     paddingHorizontal: 14,
     color: colors.text,
-    fontSize: 14,
-    borderWidth: 1,
+    fontSize: 15,
+    fontWeight: '500',
+    borderWidth: 1.5,
     borderColor: colors.border,
-    backgroundColor: colors.card,
+    backgroundColor: 'rgba(255,255,255,0.8)',
   },
   multiline: {
     minHeight: 100,
@@ -245,28 +250,30 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   button: {
-    minHeight: 50,
-    borderRadius: 15,
-    backgroundColor: colors.teal,
+    minHeight: 52,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: Brand.ink,
+    backgroundColor: Brand.ink,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
   },
   buttonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
+    color: Brand.paper,
+    fontSize: 15,
     fontWeight: '800',
   },
   buttonOutline: {
-    backgroundColor: colors.card,
-    borderColor: colors.teal,
-    borderWidth: 1,
+    backgroundColor: 'transparent',
+    borderColor: Brand.line,
   },
   buttonOutlineText: {
-    color: colors.teal,
+    color: colors.text,
   },
   buttonDanger: {
-    backgroundColor: '#B42318',
+    backgroundColor: Brand.dangerBg,
+    borderColor: Brand.dangerLine,
   },
   buttonDisabled: {
     opacity: 0.55,
@@ -277,16 +284,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   errorBanner: {
-    borderRadius: 12,
-    borderColor: '#FECACA',
-    borderWidth: 1,
-    backgroundColor: '#FEF2F2',
-    padding: 13,
+    borderRadius: 13,
+    borderColor: Brand.dangerLine,
+    borderWidth: 1.5,
+    backgroundColor: Brand.dangerBg,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
   errorBannerText: {
-    color: '#B42318',
-    fontSize: 12,
-    lineHeight: 18,
+    color: Brand.danger,
+    fontSize: 13.5,
+    lineHeight: 19,
   },
   loading: {
     flex: 1,

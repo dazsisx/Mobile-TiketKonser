@@ -51,3 +51,51 @@ export const Fonts = Platform.select({
     mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
   },
 });
+
+/**
+ * Token desain DR Star. Nilainya disalin dari website FE
+ * (app/globals.css + *.module.css): kertas krem, tinta charcoal, emas, teal.
+ */
+export const Brand = {
+  paper: '#FFFBF5',
+  ink: '#1F2937',
+  gold: '#F59E0B',
+  goldHover: '#FFB52E',
+  goldDark: '#B45309',
+  teal: '#0F766E',
+  mint: '#6EE7B7',
+  surface: '#FFFFFF',
+  gray: '#6B7280',
+  grayLight: '#9CA3AF',
+  border: '#E5E7EB',
+  /** garis tipis di atas kertas (rgba ink .18) */
+  line: 'rgba(31,41,55,0.18)',
+  poster: '#F1EBE0',
+  danger: '#B91C1C',
+  dangerBg: '#FEF2F2',
+  dangerLine: '#FECACA',
+  /** tema halaman masuk/daftar */
+  authBg: '#0F3D38',
+  authInk: '#FFF4DC',
+  authPaper: '#FFF8EA',
+  authPaperInk: '#1D2A27',
+  authPaperMuted: '#5F6B67',
+  authPaperLine: 'rgba(29,42,39,0.26)',
+  /** tema wishlist & pembelian (FlyerHero) */
+  wishlistBg: '#0C4B46',
+  orderBg: '#1F2937',
+} as const;
+
+/** Nama font hasil useFonts di app/_layout.tsx. */
+export const Display = {
+  black: 'BigShoulders_900Black',
+  extra: 'BigShoulders_800ExtraBold',
+  bold: 'BigShoulders_700Bold',
+} as const;
+
+export const Body = {
+  regular: 'InstrumentSans_400Regular',
+  medium: 'InstrumentSans_500Medium',
+  semi: 'InstrumentSans_600SemiBold',
+  bold: 'InstrumentSans_700Bold',
+} as const;

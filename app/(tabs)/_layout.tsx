@@ -3,6 +3,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import { HapticTab } from '@/components/haptic-tab';
 import { useAuth } from '@/contexts/AuthContext';
+import { Brand, Display } from '@/constants/theme';
 
 export default function TabLayout() {
   const { user, isLoading } = useAuth();
@@ -14,51 +15,51 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#0F766E',
-        tabBarInactiveTintColor: '#89938E',
-        tabBarButton: HapticTab,
+        // Bar navigasi bawah meniru "dock" gelap di website: tinta + emas.
+        tabBarActiveTintColor: Brand.gold,
+        tabBarInactiveTintColor: 'rgba(255,255,255,0.62)',
+        tabBarButton: HapticTab as never,
         tabBarStyle: {
-          height: 62,
-          paddingTop: 5,
-          paddingBottom: 5,
-          borderTopColor: '#E8ECE8',
-          backgroundColor: '#FFFFFF',
+          backgroundColor: Brand.ink,
+          borderTopWidth: 0,
+          elevation: 12,
+          paddingTop: 6,
         },
-        tabBarLabelStyle: { fontSize: 9, fontWeight: '700' },
+        tabBarLabelStyle: { fontFamily: Display.extra, fontSize: 13, letterSpacing: 0.8, textTransform: 'uppercase' },
       }}>
       <Tabs.Screen
         name="index"
         options={{
           title: 'Beranda',
-          tabBarIcon: ({ color, size }) => <MaterialIcons name="home-filled" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <MaterialIcons name="home-filled" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="explore"
         options={{
           title: 'Jelajah',
-          tabBarIcon: ({ color, size }) => <MaterialIcons name="explore" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <MaterialIcons name="explore" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="orders"
         options={{
           title: 'Pesanan',
-          tabBarIcon: ({ color, size }) => <MaterialIcons name="confirmation-number" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <MaterialIcons name="confirmation-number" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="wishlist"
         options={{
           title: 'Wishlist',
-          tabBarIcon: ({ color, size }) => <MaterialIcons name="favorite" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <MaterialIcons name="favorite" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profil',
-          tabBarIcon: ({ color, size }) => <MaterialIcons name="person" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <MaterialIcons name="person" size={size} color={color as string} />,
         }}
       />
     </Tabs>

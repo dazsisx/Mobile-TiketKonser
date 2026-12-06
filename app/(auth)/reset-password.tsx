@@ -1,8 +1,8 @@
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 
-import { BrandLogo, ErrorBanner, Field, PrimaryButton } from '@/components/ui/mobile-ui';
+import AuthShell from '@/components/auth/auth-shell';
+import { ErrorBanner, Field, PrimaryButton } from '@/components/ui/mobile-ui';
 import { resetPassword } from '@/utils/api';
 import {
   clearPasswordReset,
@@ -71,38 +71,22 @@ export default function ResetPasswordScreen() {
   }
 
   return (
-    <View style={styles.page}>
-      <View style={styles.content}>
-        <Link href="/(auth)/login" style={styles.back}>‹  Kembali ke masuk</Link>
-        <View style={styles.logo}><BrandLogo size={44} /></View>
-        {success ? (
-          <>
-            <Text style={styles.successIcon}>✓</Text>
-            <Text style={styles.title}>Kata sandi diperbarui</Text>
-            <Text style={styles.subtitle}>Sekarang kamu bisa masuk menggunakan kata sandi baru.</Text>
-            <PrimaryButton label="Masuk" onPress={() => router.replace('/(auth)/login')} />
-          </>
-        ) : (
-          <>
-            <Text style={styles.title}>Buat kata sandi baru</Text>
-            <Text style={styles.subtitle}>Kata sandi minimal 8 karakter dengan huruf besar, huruf kecil, dan angka.</Text>
-            {error ? <ErrorBanner message={error} /> : null}
-            <Field label="Kata sandi baru" value={password} onChangeText={setPassword} placeholder="Masukkan kata sandi" secureTextEntry autoComplete="new-password" />
-            <Field label="Ulangi kata sandi" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Konfirmasi kata sandi" secureTextEntry autoComplete="new-password" />
-            <PrimaryButton label="Simpan kata sandi" onPress={() => void submit()} loading={loading} />
-          </>
-        )}
-      </View>
-    </View>
+    <AuthShell
+      kicker={success ? 'Berhasil' : 'Kata sandi baru'}
+      title={success ? 'Selesai' : 'Sandi baru'}
+      subtitle={success ? 'Kata sandi diperbarui. Sekarang kamu bisa masuk menggunakan kata sandi baru.' : 'Kata sandi minimal 8 karakter dengan huruf besar, huruf kecil, dan angka.'}
+      back={{ href: '/(auth)/login', label: 'Kembali ke masuk' }}>
+      {success ? (
+        <PrimaryButton label="Masuk" onPress={() => router.replace('/(auth)/login')} />
+      ) : (
+        <>
+          {error ? <ErrorBanner message={error} /> : null}
+          <Field label="Kata sandi baru" value={password} onChangeText={setPassword} placeholder="Masukkan kata sandi" secureTextEntry autoComplete="new-password" />
+          <Field label="Ulangi kata sandi" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Konfirmasi kata sandi" secureTextEntry autoComplete="new-password" />
+          <PrimaryButton label="Simpan kata sandi" onPress={() => void submit()} loading={loading} />
+        </>
+      )}
+    </AuthShell>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#FFFBF5', justifyContent: 'center' },
-  content: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 24, gap: 16 },
-  back: { color: '#6B7280', fontSize: 13, fontWeight: '700', marginBottom: 8 },
-  logo: { alignItems: 'center' },
-  title: { color: '#1F2937', fontSize: 25, fontWeight: '900', textAlign: 'center' },
-  subtitle: { color: '#6B7280', fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: -8 },
-  successIcon: { color: '#0F766E', fontSize: 42, fontWeight: '900', textAlign: 'center' },
-});

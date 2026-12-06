@@ -6,7 +6,7 @@ export default function AuthLayout() {
   const { user, isLoading } = useAuth();
   const segments = useSegments();
   if (isLoading) return null;
-  const authEntry = ['welcome', 'login', 'register'].includes(segments[1] ?? '');
+  const authEntry = ['welcome', 'login', 'register'].includes((segments as string[])[1] ?? '');
   if (user && authEntry) return <Redirect href="/(tabs)" />;
 
   return <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />;

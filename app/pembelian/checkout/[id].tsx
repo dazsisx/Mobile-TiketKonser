@@ -1,248 +1,266 @@
-import { Link, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppScreen, ErrorBanner, LoadingState } from '@/components/ui/mobile-ui';
+import PurchaseHeader from '@/components/pembelian/purchase-header';
+import { BrandButton, DText, EmptyState, Perforation, SectionTitle, Skeleton } from '@/components/ui/brand';
+import { ErrorBanner } from '@/components/ui/mobile-ui';
+import { Brand } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  createOrder,
-  fetchEventById,
-  formatJam,
-  formatRupiah,
-  formatTanggal,
-  type EventItem,
-} from '@/utils/api';
+import { createOrder, fetchEventById, formatRupiah, type EventItem } from '@/utils/api';
+import { sisaOf } from '@/utils/format';
 
 const MAX_TICKETS_PER_ORDER = 5;
+type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
-export default function CheckoutScreen() {
-  const router = useRouter();
-  const { id, kategori, jumlah } = useLocalSearchParams<{
-    id: string;
-    kategori?: string;
-    jumlah?: string;
-  }>();
-  const { user } = useAuth();
-  const [event, setEvent] = useState<EventItem | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [submitError, setSubmitError] = useState('');
-  const [agreeTerms, setAgreeTerms] = useState(false);
-  const [agreePrivacy, setAgreePrivacy] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [createdOrderId, setCreatedOrderId] = useState<number | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetchEventById(id)
-      .then((result) => {
-        if (active) setEvent(result);
-      })
-      .catch((caught: unknown) => {
-        if (active) setLoadError(caught instanceof Error ? caught.message : 'Event gagal dimuat.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
-  const categoryId = Number(kategori);
-  const quantity = Number(jumlah);
-  const selectedTier = event?.kategori_tiket?.find((tier) => tier.id === categoryId);
-  const remaining = selectedTier
-    ? Math.max(0, selectedTier.sisa_kuota ?? selectedTier.kuota - selectedTier.terjual)
-    : 0;
-  const total = selectedTier ? Number(selectedTier.harga) * quantity : 0;
-  const paramsValid = Number.isInteger(categoryId) && Number.isInteger(quantity) && quantity > 0 && quantity <= MAX_TICKETS_PER_ORDER;
-  const canSubmit = Boolean(
-    selectedTier &&
-    event?.status === 'aktif' &&
-    paramsValid &&
-    quantity <= remaining &&
-    agreeTerms &&
-    agreePrivacy &&
-    !submitting &&
-    !createdOrderId
-  );
-
-  const buyerName = useMemo(() => user?.nama ?? '', [user?.nama]);
-
-  async function pay() {
-    if (!canSubmit || !event || !selectedTier) return;
-    setSubmitting(true);
-    setSubmitError('');
-    try {
-      const order = await createOrder({
-        event_id: event.id,
-        kategori_tiket_id: selectedTier.id,
-        jumlah: quantity,
-      });
-      setCreatedOrderId(order.id);
-      if (!order.payment_url) {
-        throw new Error('Sesi pembayaran belum tersedia. Buka detail pesanan untuk memeriksa statusnya.');
-      }
-      await WebBrowser.openBrowserAsync(order.payment_url);
-      router.replace({ pathname: '/pembelian/[id]', params: { id: String(order.id) } });
-    } catch (caught) {
-      setSubmitError(caught instanceof Error ? caught.message : 'Pesanan gagal dibuat.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  if (loading) return <AppScreen scroll={false}><LoadingState label="Menyiapkan pesanan..." /></AppScreen>;
-  if (loadError || !event) {
-    return (
-      <AppScreen>
-        <ErrorBanner message={loadError || 'Event tidak ditemukan.'} />
-        <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>Kembali</Text></Pressable>
-      </AppScreen>
-    );
-  }
-  if (!paramsValid || !selectedTier) {
-    return (
-      <AppScreen>
-        <ErrorBanner message="Pilihan tiket tidak valid. Pilih kategori dan jumlah tiket kembali." />
-        <Pressable onPress={() => router.replace({ pathname: '/pembelian/tiket/[id]', params: { id: String(id) } })} style={styles.back}>
-          <Text style={styles.backText}>Pilih tiket kembali</Text>
-        </Pressable>
-      </AppScreen>
-    );
-  }
-
+function Card({ title, icon, action, children }: { title: string; icon: IconName; action?: ReactNode; children: ReactNode }) {
   return (
-    <AppScreen>
-      <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>‹  Kembali ke tiket</Text></Pressable>
-      <Text style={styles.step}>LANGKAH 2 DARI 3</Text>
-      <Text style={styles.title}>Detail pesanan</Text>
-      <Text style={styles.eventName}>{event.nama_event}</Text>
-
-      <View style={styles.infoCard}>
-        <Text style={styles.cardTitle}>Data pembeli</Text>
-        <View style={styles.buyerRow}>
-          <View style={styles.buyerIcon}><MaterialIcons name="person" size={19} color="#0F766E" /></View>
-          <View>
-            <Text style={styles.buyerName}>{buyerName}</Text>
-            <Text style={styles.infoText}>{user?.email}</Text>
-            <Text style={styles.caption}>Pesanan dibuat menggunakan akun ini.</Text>
-          </View>
-        </View>
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <View style={styles.cardIcon}><MaterialIcons name={icon} size={16} color={Brand.gold} /></View>
+        <DText style={styles.cardTitle}>{title}</DText>
+        {action}
       </View>
-
-      <View style={styles.infoCard}>
-        <Text style={styles.cardTitle}>Informasi event</Text>
-        <Fact icon="event" value={`${formatTanggal(event.tanggal)} · ${formatJam(event.tanggal)}`} />
-        <Fact icon="place" value={event.lokasi} />
-      </View>
-
-      <View style={styles.infoCard}>
-        <Text style={styles.cardTitle}>Ringkasan pesanan</Text>
-        <View style={styles.summaryRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.buyerName}>{selectedTier.nama_kelas} × {quantity}</Text>
-            <Text style={styles.infoText}>{formatRupiah(selectedTier.harga)} per tiket</Text>
-          </View>
-          <Text style={styles.buyerName}>{formatRupiah(total)}</Text>
-        </View>
-        <View style={styles.totalRow}>
-          <Text style={styles.cardTitle}>Total</Text>
-          <Text style={styles.totalPrice}>{formatRupiah(total)}</Text>
-        </View>
-        {quantity > remaining ? <ErrorBanner message={`Sisa kuota hanya ${remaining} tiket. Kembali dan ubah jumlah.`} /> : null}
-      </View>
-
-      <View style={styles.infoCard}>
-        <Text style={styles.cardTitle}>Cara pembayaran</Text>
-        <Text style={styles.infoText}>
-          Pembayaran diproses melalui Midtrans. E-ticket dengan QR akan terbit otomatis setelah pembayaran berhasil dikonfirmasi.
-        </Text>
-      </View>
-
-      <CheckRow
-        selected={agreeTerms}
-        onPress={() => setAgreeTerms((value) => !value)}
-        text={<Text>Saya setuju dengan <Link href="/legal/terms" style={styles.inlineLink}>Syarat & Ketentuan</Link> DR Star.</Text>}
-      />
-      <CheckRow
-        selected={agreePrivacy}
-        onPress={() => setAgreePrivacy((value) => !value)}
-        text={<Text>Saya menyetujui <Link href="/legal/privacy" style={styles.inlineLink}>Kebijakan Privasi</Link> DR Star.</Text>}
-      />
-      {submitError ? <ErrorBanner message={submitError} /> : null}
-
-      {createdOrderId ? (
-        <Pressable onPress={() => router.replace({ pathname: '/pembelian/[id]', params: { id: String(createdOrderId) } })} style={styles.payButton}>
-          <Text style={styles.payText}>Lihat status pesanan</Text>
-        </Pressable>
-      ) : (
-        <Pressable disabled={!canSubmit} onPress={() => void pay()} style={[styles.payButton, !canSubmit && styles.disabled]}>
-          <Text style={[styles.payText, !canSubmit && styles.disabledText]}>
-            {submitting ? 'Membuka pembayaran...' : 'Buat pesanan & bayar'}
-          </Text>
-          {!submitting ? <MaterialIcons name="arrow-forward" size={17} color={canSubmit ? '#FFFFFF' : '#9CA3AF'} /> : null}
-        </Pressable>
-      )}
-    </AppScreen>
-  );
-}
-
-function Fact({ icon, value }: { icon: keyof typeof MaterialIcons.glyphMap; value: string }) {
-  return (
-    <View style={styles.fact}>
-      <MaterialIcons name={icon} size={16} color="#0F766E" />
-      <Text style={styles.infoText}>{value}</Text>
+      <View style={styles.cardBody}>{children}</View>
     </View>
   );
 }
 
-function CheckRow({
-  selected,
-  onPress,
-  text,
-}: {
-  selected: boolean;
-  onPress: () => void;
-  text: React.ReactNode;
-}) {
+function Check({ checked, onChange, children }: { checked: boolean; onChange: (value: boolean) => void; children: ReactNode }) {
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={onPress} style={styles.checkRow}>
-      <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
-        {selected ? <MaterialIcons name="check" size={15} color="#FFFFFF" /> : null}
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      onPress={() => onChange(!checked)}
+      style={[styles.agree, checked && { borderColor: Brand.ink }]}>
+      <View style={[styles.box, checked && { backgroundColor: Brand.ink }]}>
+        {checked ? <MaterialIcons name="check" size={15} color={Brand.gold} /> : null}
       </View>
-      <Text style={styles.checkText}>{text}</Text>
+      <Text style={styles.agreeText}>{children}</Text>
     </Pressable>
   );
 }
 
+export default function CheckoutScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const { id, kategori, jumlah: jumlahParam } = useLocalSearchParams<{ id: string; kategori?: string; jumlah?: string }>();
+  const kategoriId = Number(kategori);
+  const jumlah = Number(jumlahParam);
+
+  const [event, setEvent] = useState<EventItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [agreePrivacy, setAgreePrivacy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchEventById(id)
+      .then((data) => { if (!cancelled) setEvent(data); })
+      .catch((caught) => { if (!cancelled) setLoadError(caught instanceof Error ? caught.message : 'Event gagal dimuat.'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [id]);
+
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else router.replace({ pathname: '/pembelian/tiket/[id]', params: { id: String(id) } });
+  }
+
+  const tier = event?.kategori_tiket?.find((item) => item.id === kategoriId);
+  const paramsValid = Number.isInteger(kategoriId) && Number.isInteger(jumlah) && jumlah >= 1 && jumlah <= MAX_TICKETS_PER_ORDER;
+
+  function notice(title: string, text: string) {
+    return (
+      <View style={styles.page}>
+        <PurchaseHeader event={event} step={2} onBack={goBack} />
+        <View style={{ padding: 16 }}>
+          <EmptyState icon="info-outline" title={title} text={text} action={<BrandButton label="Kembali" tone="ink" onPress={goBack} />} />
+        </View>
+      </View>
+    );
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.page}>
+        <PurchaseHeader event={null} step={2} onBack={goBack} />
+        <View style={{ padding: 16, gap: 14 }}>
+          <Skeleton height={150} />
+          <Skeleton height={110} />
+          <Skeleton height={110} />
+        </View>
+      </View>
+    );
+  }
+  if (loadError || !event) return notice('Event tidak ditemukan', loadError || 'Event tidak tersedia.');
+  if (!paramsValid || !tier) return notice('Pilihan tiket tidak valid', 'Silakan pilih kategori dan jumlah tiket terlebih dahulu.');
+  if (event.status !== 'aktif') return notice('Penjualan ditutup', 'Penjualan tiket untuk event ini sedang tidak dibuka.');
+
+  const sisa = sisaOf(tier);
+  const harga = parseFloat(tier.harga);
+  const total = harga * jumlah;
+  const kuotaCukup = jumlah <= sisa;
+  const canPay = agreeTerms && agreePrivacy && kuotaCukup && !submitting;
+  const initials = (user?.nama ?? '?').trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase() || '?';
+
+  async function pay() {
+    if (!canPay || !event || !tier) return;
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      const order = await createOrder({ event_id: event.id, kategori_tiket_id: tier.id, jumlah });
+      if (!order.payment_url) throw new Error('Sesi pembayaran belum tersedia. Silakan coba lagi.');
+      // submitting sengaja dibiarkan true agar pesanan tidak dibuat dua kali saat berpindah halaman.
+      router.replace({ pathname: '/pembelian/[id]', params: { id: String(order.id), bayar: '1' } });
+    } catch (caught) {
+      setSubmitError(caught instanceof Error ? caught.message : 'Pesanan gagal dibuat.');
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <View style={styles.page}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 130 + insets.bottom }}>
+        <PurchaseHeader event={event} step={2} onBack={goBack} />
+
+        <View style={styles.body}>
+          {/* ringkasan pesanan = tiket sobek */}
+          <View style={styles.summary}>
+            <View style={styles.sumTop}>
+              <Text style={styles.sumLabel}>RINGKASAN PESANAN</Text>
+              <DText style={styles.sumEvent} numberOfLines={2}>{event.nama_event}</DText>
+            </View>
+            <Perforation hole={Brand.paper} />
+            <View style={styles.sumBottom}>
+              <View style={styles.line}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.lineName}>{tier.nama_kelas}</Text>
+                  <Text style={styles.lineSub}>{jumlah} × {formatRupiah(harga)}</Text>
+                </View>
+                <DText style={styles.lineAmt}>{formatRupiah(total)}</DText>
+              </View>
+              <View style={styles.total}>
+                <Text style={styles.totalLbl}>{`TOTAL ${jumlah} TIKET`}</Text>
+                <DText style={styles.totalAmt}>{formatRupiah(total)}</DText>
+              </View>
+              {!kuotaCukup ? (
+                <View style={{ marginTop: 12 }}>
+                  <ErrorBanner message={`Sisa kuota kategori ini hanya ${sisa} tiket. Kembali dan kurangi jumlahnya.`} />
+                </View>
+              ) : null}
+            </View>
+          </View>
+
+          <View style={{ marginTop: 34 }}>
+            <SectionTitle title="Detail pesanan" hint="Periksa kembali pesananmu sebelum lanjut ke pembayaran." />
+          </View>
+
+          <View style={{ marginTop: 20, gap: 16 }}>
+            <Card title="Data pembeli" icon="person">
+              <View style={styles.buyer}>
+                <View style={styles.avatar}><DText style={{ color: Brand.gold, fontSize: 22 }}>{initials}</DText></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.buyerName}>{user?.nama}</Text>
+                  <Text style={styles.buyerMail}>{user?.email}</Text>
+                  <Text style={styles.buyerNote}>Pesanan dicatat atas akun yang sedang login.</Text>
+                </View>
+              </View>
+            </Card>
+
+            <Card
+              title="Tiket dipilih"
+              icon="confirmation-number"
+              action={<Pressable onPress={goBack} hitSlop={10}><Text style={styles.cardLink}>Ubah</Text></Pressable>}>
+              <View style={styles.chosen}>
+                <View style={styles.chosenBar} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.lineName}>{tier.nama_kelas}</Text>
+                  <Text style={styles.lineSub}>{formatRupiah(harga)} × {jumlah} tiket · sisa {sisa.toLocaleString('id-ID')}</Text>
+                </View>
+                <DText style={styles.lineAmt}>{formatRupiah(total)}</DText>
+              </View>
+            </Card>
+
+            <Card title="Cara pembayaran" icon="verified-user">
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <MaterialIcons name="info-outline" size={18} color={Brand.teal} style={{ marginTop: 2 }} />
+                <Text style={styles.payInfo}>
+                  Setelah menekan <Text style={{ fontWeight: '800', color: Brand.ink }}>Buat Pesanan</Text>, pilih metode pembayaran
+                  (QRIS, e-wallet, virtual account, atau kartu) di halaman berikutnya. E-ticket (QR) terbit otomatis setelah
+                  pembayaran berhasil dikonfirmasi.
+                </Text>
+              </View>
+            </Card>
+
+            <Card title="Persetujuan" icon="check">
+              <View style={{ gap: 10 }}>
+                <Check checked={agreeTerms} onChange={setAgreeTerms}>
+                  Saya setuju dengan <Link href="/legal/terms" style={styles.link}>Syarat & Ketentuan</Link> yang berlaku di DR Star.
+                </Check>
+                <Check checked={agreePrivacy} onChange={setAgreePrivacy}>
+                  Saya menyetujui <Link href="/legal/privacy" style={styles.link}>Kebijakan Privasi & Pemrosesan Data</Link> DR Star.
+                </Check>
+              </View>
+            </Card>
+          </View>
+          {submitError ? <View style={{ marginTop: 16 }}><ErrorBanner message={submitError} /></View> : null}
+        </View>
+      </ScrollView>
+
+      <View style={[styles.dock, { paddingBottom: 12 + insets.bottom }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.dockLbl}>{`TOTAL ${jumlah} TIKET`}</Text>
+          <DText style={styles.dockAmt}>{formatRupiah(total)}</DText>
+        </View>
+        <View style={{ minWidth: 170 }}>
+          <BrandButton label={submitting ? 'Memproses...' : 'Buat Pesanan'} icon="arrow-forward" loading={submitting} disabled={!canPay} onPress={() => void pay()} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  back: { paddingVertical: 8 },
-  backText: { color: '#0F766E', fontSize: 13, fontWeight: '800' },
-  step: { color: '#D68B26', fontSize: 9, fontWeight: '900', letterSpacing: 1.4, marginTop: 7 },
-  title: { color: '#1F2937', fontSize: 26, fontWeight: '900', marginTop: 4 },
-  eventName: { color: '#6B7280', fontSize: 13, marginTop: 4, marginBottom: 13 },
-  infoCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 16, padding: 15, marginBottom: 11, gap: 12 },
-  cardTitle: { color: '#1F2937', fontSize: 13, fontWeight: '900' },
-  buyerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  buyerIcon: { width: 36, height: 36, borderRadius: 13, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center' },
-  buyerName: { color: '#1F2937', fontSize: 12, fontWeight: '800' },
-  infoText: { color: '#6B7280', fontSize: 11, lineHeight: 17 },
-  caption: { color: '#9CA3AF', fontSize: 9, marginTop: 3 },
-  fact: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingTop: 12 },
-  totalPrice: { color: '#D68B26', fontSize: 17, fontWeight: '900' },
-  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 6 },
-  checkbox: { width: 19, height: 19, borderRadius: 5, borderWidth: 1, borderColor: '#CBD5D1', alignItems: 'center', justifyContent: 'center' },
-  checkboxSelected: { backgroundColor: '#0F766E', borderColor: '#0F766E' },
-  checkText: { flex: 1, color: '#6B7280', fontSize: 11, lineHeight: 17 },
-  inlineLink: { color: '#0F766E', fontWeight: '800' },
-  payButton: { minHeight: 49, borderRadius: 14, backgroundColor: '#0F766E', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, marginTop: 8 },
-  payText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
-  disabled: { backgroundColor: '#EEF0EF' },
-  disabledText: { color: '#9CA3AF' },
+  page: { flex: 1, backgroundColor: Brand.paper },
+  body: { paddingHorizontal: 16, paddingTop: 24 },
+  summary: { borderRadius: 16, backgroundColor: Brand.authPaper, borderWidth: 1.5, borderColor: Brand.line, overflow: 'visible' },
+  sumTop: { padding: 18, paddingBottom: 16 },
+  sumLabel: { color: Brand.authPaperMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1.8 },
+  sumEvent: { marginTop: 6, fontSize: 30, lineHeight: 29, color: Brand.authPaperInk },
+  sumBottom: { padding: 18, paddingTop: 16 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  lineName: { color: Brand.ink, fontSize: 15.5, fontWeight: '700' },
+  lineSub: { marginTop: 3, color: Brand.gray, fontSize: 12.5 },
+  lineAmt: { fontSize: 24, lineHeight: 24 },
+  total: { marginTop: 14, paddingTop: 14, borderTopWidth: 1.5, borderTopColor: Brand.authPaperLine, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  totalLbl: { color: Brand.authPaperMuted, fontSize: 11.5, fontWeight: '700', letterSpacing: 1.4 },
+  totalAmt: { fontSize: 34, lineHeight: 34 },
+  card: { borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line, overflow: 'hidden' },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1.5, borderBottomColor: Brand.line },
+  cardIcon: { width: 28, height: 28, borderRadius: 7, backgroundColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
+  cardTitle: { flex: 1, fontSize: 24, lineHeight: 26 },
+  cardLink: { color: Brand.teal, fontSize: 13.5, fontWeight: '700', textDecorationLine: 'underline' },
+  cardBody: { padding: 16 },
+  buyer: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
+  buyerName: { color: Brand.ink, fontSize: 16, fontWeight: '700' },
+  buyerMail: { marginTop: 2, color: Brand.gray, fontSize: 13.5 },
+  buyerNote: { marginTop: 5, color: Brand.grayLight, fontSize: 12 },
+  chosen: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  chosenBar: { width: 4, alignSelf: 'stretch', borderRadius: 4, backgroundColor: Brand.gold },
+  payInfo: { flex: 1, color: '#4B5563', fontSize: 13.5, lineHeight: 21 },
+  agree: { flexDirection: 'row', gap: 12, padding: 12, borderRadius: 12, borderWidth: 1.5, borderColor: Brand.line, minHeight: 56, alignItems: 'flex-start' },
+  box: { width: 22, height: 22, marginTop: 1, borderRadius: 6, borderWidth: 1.5, borderColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
+  agreeText: { flex: 1, color: '#4B5563', fontSize: 13.5, lineHeight: 20 },
+  link: { color: Brand.teal, fontWeight: '700', textDecorationLine: 'underline' },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingTop: 12, backgroundColor: Brand.ink, elevation: 16, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: -6 } },
+  dockLbl: { color: 'rgba(255,255,255,0.65)', fontSize: 10.5, fontWeight: '700', letterSpacing: 1.5 },
+  dockAmt: { color: '#FFFFFF', fontSize: 28, lineHeight: 28 },
 });
