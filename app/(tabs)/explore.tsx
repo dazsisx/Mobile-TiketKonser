@@ -6,7 +6,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -23,11 +22,12 @@ export default function ExploreScreen() {
   const { width } = useWindowDimensions();
   const cardWidth = Math.floor((width - 32 - 14) / 2);
   const router = useRouter();
-  const params = useLocalSearchParams<{ genre?: string }>();
+  const params = useLocalSearchParams<{ genre?: string; q?: string }>();
+  // Kata kunci dikirim dari kolom search di bottom navigation (param ?q=...).
+  const search = typeof params.q === 'string' ? params.q : '';
   const [events, setEvents] = useState<EventItem[]>([]);
   const [wishlistIds, setWishlistIds] = useState<number[]>([]);
   const [activeGenre, setActiveGenre] = useState('Semua');
-  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -120,23 +120,17 @@ export default function ExploreScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.searchBox}>
-          <MaterialIcons name="search" size={21} color={Brand.gray} />
-          <TextInput
-            accessibilityLabel="Cari event, artis, atau lokasi"
-            placeholder="Cari event, artis, atau lokasi"
-            placeholderTextColor={Brand.grayLight}
-            value={search}
-            onChangeText={setSearch}
-            returnKeyType="search"
-            style={styles.searchInput}
-          />
-          {search ? (
-            <Pressable accessibilityLabel="Hapus pencarian" hitSlop={8} onPress={() => setSearch('')}>
-              <MaterialIcons name="close" size={19} color={Brand.gray} />
-            </Pressable>
-          ) : null}
-        </View>
+        {search ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Hapus pencarian"
+            onPress={() => router.setParams({ q: '' })}
+            style={styles.queryChip}>
+            <MaterialIcons name="search" size={18} color={Brand.teal} />
+            <Text numberOfLines={1} style={styles.queryText}>{`“${search}”`}</Text>
+            <MaterialIcons name="close" size={17} color={Brand.gray} />
+          </Pressable>
+        ) : null}
 
         <ScrollView horizontal contentContainerStyle={styles.categories} showsHorizontalScrollIndicator={false}>
           {genres.map((genre) => {
@@ -200,14 +194,14 @@ export default function ExploreScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: Brand.paper },
-  content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 32, width: '100%', maxWidth: 720, alignSelf: 'center', flexGrow: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 120, width: '100%', maxWidth: 720, alignSelf: 'center', flexGrow: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, gap: 12 },
   title: { marginTop: 6, fontSize: 46, lineHeight: 44 },
   bar: { width: 44, height: 4, borderRadius: 4, marginTop: 9, backgroundColor: Brand.gold },
   heartButton: { width: 44, height: 44, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  searchBox: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line },
-  searchInput: { flex: 1, color: Brand.ink, fontSize: 14.5, paddingVertical: 0 },
-  categories: { gap: 9, paddingTop: 16, paddingBottom: 22 },
+  queryChip: { alignSelf: 'flex-start', maxWidth: '100%', minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.teal },
+  queryText: { flexShrink: 1, color: Brand.ink, fontSize: 13.5, fontWeight: '700' },
+  categories: { gap: 9, paddingTop: 14, paddingBottom: 22 },
   categoryChip: { paddingHorizontal: 16, height: 40, justifyContent: 'center', borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line },
   categoryChipSelected: { backgroundColor: Brand.teal, borderColor: Brand.teal },
   categoryText: { color: Brand.ink, fontSize: 13.5, fontWeight: '600' },

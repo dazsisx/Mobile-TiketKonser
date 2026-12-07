@@ -20,9 +20,14 @@ import 'react-native-reanimated';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import LaunchSplash from '@/components/ui/launch-splash';
+import { LogBox } from 'react-native';
 
 void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 500, fade: true });
+
+// Warning dev-only dari react-native-web (properti sentuhan internal diteruskan ke elemen DOM).
+// Tidak berpengaruh ke perilaku aplikasi.
+LogBox.ignoreLogs(['Unknown event handler property']);
 
 function RootNavigator() {
   const { user, isLoading, isSplashVisible, splashMessage } = useAuth();

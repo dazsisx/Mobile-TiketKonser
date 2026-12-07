@@ -1,4 +1,3 @@
-import { useIsFocused } from '@react-navigation/native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -27,7 +26,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 export default function OrdersScreen() {
   const router = useRouter();
-  const isFocused = useIsFocused();
+  const [isFocused, setIsFocused] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [filter, setFilter] = useState<Filter>('semua');
   const [query, setQuery] = useState('');
@@ -49,7 +48,9 @@ export default function OrdersScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => {
+    setIsFocused(true);
     void load();
+    return () => setIsFocused(false);
   }, [load]));
 
   useEffect(() => {

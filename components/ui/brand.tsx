@@ -311,17 +311,6 @@ export function PosterCard({
             </View>
           ) : null}
         </View>
-        {onFavorite ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={favorite ? 'Hapus dari wishlist' : 'Simpan ke wishlist'}
-            disabled={favoriteBusy}
-            hitSlop={6}
-            onPress={onFavorite}
-            style={[styles.heart, favoriteBusy && { opacity: 0.5 }]}>
-            <MaterialIcons name={favorite ? 'favorite' : 'favorite-border'} size={18} color={favorite ? '#E11D48' : Brand.ink} />
-          </Pressable>
-        ) : null}
         <Text numberOfLines={2} style={styles.cardTitle}>{event.nama_event}</Text>
         <View style={styles.cardLoc}>
           <MaterialIcons name="place" size={12} color={Brand.gray} />
@@ -332,6 +321,17 @@ export function PosterCard({
           <DText style={styles.cardPrice}>{range ? formatRupiah(range.min) : 'Belum tersedia'}</DText>
         </View>
       </Pressable>
+      {onFavorite ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={favorite ? 'Hapus dari wishlist' : 'Simpan ke wishlist'}
+          disabled={favoriteBusy}
+          hitSlop={6}
+          onPress={onFavorite}
+          style={[styles.heart, favoriteBusy && { opacity: 0.5 }]}>
+          <MaterialIcons name={favorite ? 'favorite' : 'favorite-border'} size={18} color={favorite ? '#E11D48' : Brand.ink} />
+        </Pressable>
+      ) : null}
     </Animated.View>
   );
 }

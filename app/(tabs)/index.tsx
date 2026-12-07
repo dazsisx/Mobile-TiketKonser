@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import HomeBanner from '@/components/events/home-banner';
-import { PosterCard, Ribbon, SectionTitle, Skeleton } from '@/components/ui/brand';
+import { DText, Kicker, PosterCard, Ribbon, SectionTitle, Skeleton } from '@/components/ui/brand';
 import { BrandLogo, ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
@@ -80,28 +80,35 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <BrandLogo size={40} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Buka profil"
-            onPress={() => router.push('/(tabs)/profile')}
-            style={styles.avatar}>
-            {user?.avatar_url ? (
-              <Image source={{ uri: user.avatar_url }} contentFit="cover" style={styles.avatarImage} />
-            ) : (
-              <Text style={styles.avatarText}>
-                {user?.nama.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() ?? 'DR'}
-              </Text>
-            )}
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buka wishlist"
+              onPress={() => router.push('/(tabs)/wishlist')}
+              style={styles.heartButton}>
+              <MaterialIcons name="favorite-border" size={21} color={Brand.ink} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buka profil"
+              onPress={() => router.push('/(tabs)/profile')}
+              style={styles.avatar}>
+              {user?.avatar_url ? (
+                <Image source={{ uri: user.avatar_url }} contentFit="cover" style={styles.avatarImage} />
+              ) : (
+                <Text style={styles.avatarText}>
+                  {user?.nama.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() ?? 'DR'}
+                </Text>
+              )}
+            </Pressable>
+          </View>
         </View>
 
-        <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/explore')} style={styles.search}>
-          <MaterialIcons name="search" size={21} color={Brand.gray} />
-          <Text style={styles.searchText}>
-            Halo, {user?.nama.split(' ')[0] ?? 'teman'}! Cari event favoritmu
-          </Text>
-          <MaterialIcons name="tune" size={20} color={Brand.teal} />
-        </Pressable>
+        <View style={styles.greeting}>
+          <Kicker>{`Halo, ${user?.nama.split(' ')[0] ?? 'teman'}`}</Kicker>
+          <DText style={styles.greetingTitle}>Mau nonton apa hari ini?</DText>
+          <View style={styles.greetingBar} />
+        </View>
 
         {startupError ? (
           <View style={styles.pad}><ErrorBanner message={`Sesi tersimpan, tetapi belum dapat diperiksa: ${startupError}`} /></View>
@@ -210,26 +217,17 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: Brand.paper },
-  content: { paddingBottom: 36, width: '100%', maxWidth: 720, alignSelf: 'center', flexGrow: 1 },
+  content: { paddingBottom: 120, width: '100%', maxWidth: 720, alignSelf: 'center', flexGrow: 1 },
   pad: { paddingHorizontal: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: Brand.ink, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%' },
   avatarText: { color: Brand.gold, fontSize: 13, fontWeight: '900' },
-  search: {
-    height: 50,
-    marginHorizontal: 16,
-    marginBottom: 14,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: Brand.line,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  searchText: { flex: 1, color: Brand.gray, fontSize: 13.5 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  heartButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line, alignItems: 'center', justifyContent: 'center' },
+  greeting: { paddingHorizontal: 16, marginTop: 4, marginBottom: 18 },
+  greetingTitle: { marginTop: 6, fontSize: 40, lineHeight: 40 },
+  greetingBar: { width: 44, height: 4, borderRadius: 4, marginTop: 9, backgroundColor: Brand.gold },
   errorBlock: { marginBottom: 14 },
   retry: { alignSelf: 'flex-end', paddingVertical: 8, paddingHorizontal: 4 },
   retryText: { color: Brand.teal, fontSize: 13, fontWeight: '800' },

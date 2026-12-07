@@ -1,6 +1,11 @@
+import { Platform } from 'react-native';
 import { getStoredToken, saveSession, clearSession } from './session-storage';
 
-const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://192.168.1.10:5000/api';
+// HP fisik / emulator: pakai IP LAN laptop. Web (localhost:8081): pakai localhost.
+const lanApiUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://192.168.1.10:5000/api';
+const webApiUrl = process.env.EXPO_PUBLIC_WEB_API_URL ?? 'http://localhost:5000/api';
+const configuredApiUrl = Platform.OS === 'web' ? webApiUrl : lanApiUrl;
+
 export const API_BASE_URL = `${configuredApiUrl.replace(/\/+$/, '').replace(/\/api$/, '')}/api`;
 const API_ORIGIN = API_BASE_URL.replace(/\/api$/, '');
 
