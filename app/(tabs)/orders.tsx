@@ -7,24 +7,28 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import PaperTicket from '@/components/pembelian/paper-ticket';
 import { BrandButton, DText, EmptyState, FlyerHero, Skeleton, StatusBadge } from '@/components/ui/brand';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { Brand } from '@/constants/theme';
 import { fetchMyOrders, formatRupiah, formatTanggal, getImageUrl, type Order } from '@/utils/api';
-import { STATUS_LABEL, STATUS_TONE, statusOf, type StatusKey } from '@/utils/format';
+import { useNow } from '@/hooks/use-now';
+import { STATUS_LABEL, STATUS_TONE, formatSisaWaktu, refundInfo, sisaWaktuBayar, statusOf, type StatusKey } from '@/utils/format';
 
 type Filter = 'semua' | StatusKey;
 
-const STATUS_ORDER: StatusKey[] = ['menunggu-pembayaran', 'menunggu-verifikasi', 'berhasil', 'ditolak', 'kedaluwarsa'];
+const STATUS_ORDER: StatusKey[] = ['menunggu-pembayaran', 'menunggu-verifikasi', 'berhasil', 'ditolak', 'dibatalkan', 'kedaluwarsa'];
 const TAB_LABEL: Record<Filter, string> = {
   semua: 'Semua',
   'menunggu-pembayaran': 'Belum bayar',
   'menunggu-verifikasi': 'Diperiksa',
   berhasil: 'Berhasil',
   ditolak: 'Ditolak',
+  dibatalkan: 'Dibatalkan',
   kedaluwarsa: 'Kedaluwarsa',
 };
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export default function OrdersScreen() {
+  const bottomSpace = useTabBarSpace();
   const router = useRouter();
   const [isFocused, setIsFocused] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -53,11 +57,18 @@ export default function OrdersScreen() {
     return () => setIsFocused(false);
   }, [load]));
 
+  // Detik berjalan hanya selama ada pesanan yang menunggu pembayaran dengan batas bayar.
+  const hasCountdown = useMemo(() => orders.some((order) => sisaWaktuBayar(order, 0) !== null), [orders]);
+  const now = useNow(hasCountdown && isFocused);
+  // Batas sudah lewat di layar tapi BE belum menutup pesanan: status tetap dari BE, jadi cukup minta data terbaru lebih sering.
+  const overdue = orders.some((order) => (sisaWaktuBayar(order, now) ?? 1) <= 0);
+
+  // Refresh berkala selama ada pesanan pending (mekanisme polling yang sama dengan sebelumnya).
   useEffect(() => {
     if (!isFocused || !orders.some((order) => order.status_bayar === 'pending')) return;
-    const timer = setInterval(() => void load(), 15000);
+    const timer = setInterval(() => void load(), overdue ? 5000 : 15000);
     return () => clearInterval(timer);
-  }, [isFocused, load, orders]);
+  }, [isFocused, load, orders, overdue]);
 
   const counts = useMemo(() => {
     const result: Record<string, number> = { semua: orders.length };
@@ -100,7 +111,7 @@ export default function OrdersScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={Brand.gold} />}
         showsVerticalScrollIndicator={false}>
@@ -187,7 +198,7 @@ export default function OrdersScreen() {
             ) : (
               <View style={{ gap: 26, marginTop: 8 }}>
                 {visibleOrders.map((order, index) => (
-                  <OrderTicket key={order.id} order={order} index={index} onPress={() => openOrder(order)} onPay={() => openOrder(order)} />
+                  <OrderTicket key={order.id} order={order} index={index} now={now} onPress={() => openOrder(order)} onPay={() => openOrder(order)} />
                 ))}
               </View>
             )}
@@ -198,8 +209,10 @@ export default function OrdersScreen() {
   );
 }
 
-function OrderTicket({ order, index, onPress, onPay }: { order: Order; index: number; onPress: () => void; onPay: () => void }) {
+function OrderTicket({ order, index, now, onPress, onPay }: { order: Order; index: number; now: number; onPress: () => void; onPay: () => void }) {
   const key = statusOf(order);
+  const sisa = key === 'menunggu-pembayaran' ? sisaWaktuBayar(order, now) : null;
+  const refund = key === 'dibatalkan' ? refundInfo(order) : null;
   const poster = getImageUrl(order.event?.poster ?? order.event?.image_url ?? order.event?.banner);
   const created = order.createdAt ?? order.created_at;
 
@@ -227,6 +240,21 @@ function OrderTicket({ order, index, onPress, onPay }: { order: Order; index: nu
             <Text style={styles.tag}>{order.kategori_tiket?.nama_kelas ?? 'Tiket'} × {order.jumlah}</Text>
             {created ? <Text style={styles.tag}>Dipesan {formatTanggal(created)}</Text> : null}
           </View>
+          {sisa !== null && sisa > 0 ? (
+            <View style={[styles.timer, sisa < 5 * 60000 && styles.timerUrgent]} accessibilityRole="timer" accessibilityLabel={`Sisa waktu pembayaran ${formatSisaWaktu(sisa)}`}>
+              <MaterialIcons name="schedule" size={14} color={sisa < 5 * 60000 ? '#9B1C1C' : '#6B4300'} />
+              <Text style={[styles.timerText, sisa < 5 * 60000 && { color: '#9B1C1C' }]}>Bayar dalam {formatSisaWaktu(sisa)}</Text>
+            </View>
+          ) : null}
+          {sisa !== null && sisa <= 0 ? (
+            <Text style={styles.expiring}>Batas waktu pembayaran habis. Memeriksa status terbaru…</Text>
+          ) : null}
+          {refund ? (
+            <View style={styles.refund}>
+              <StatusBadge tone={refund.tone} label={refund.label} />
+              <Text style={styles.refundText}>{refund.text}</Text>
+            </View>
+          ) : null}
         </Pressable>
       }
       stub={
@@ -244,7 +272,7 @@ function OrderTicket({ order, index, onPress, onPay }: { order: Order; index: nu
               onPress={onPress}
               style={{ flex: 1 }}
             />
-            {key === 'menunggu-pembayaran' ? (
+            {key === 'menunggu-pembayaran' && !(sisa !== null && sisa <= 0) ? (
               <BrandButton compact tone="ink" label="Bayar" icon="arrow-forward" onPress={onPay} style={{ flex: 1 }} />
             ) : null}
           </View>
@@ -279,5 +307,11 @@ const styles = StyleSheet.create({
   stubTitle: { color: Brand.authPaperMuted, fontSize: 11.5, fontWeight: '700', letterSpacing: 1.6 },
   stubCount: { color: Brand.authPaperMuted, fontSize: 12, fontWeight: '600' },
   total: { marginTop: 4, fontSize: 36, lineHeight: 36, color: Brand.authPaperInk },
+  timer: { alignSelf: 'flex-start', marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingHorizontal: 11, borderRadius: 999, backgroundColor: '#FBE6B8' },
+  timerUrgent: { backgroundColor: '#FDE2E0' },
+  timerText: { color: '#6B4300', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  expiring: { marginTop: 12, color: Brand.authPaperMuted, fontSize: 12.5, lineHeight: 18 },
+  refund: { marginTop: 12, gap: 8, alignItems: 'flex-start' },
+  refundText: { color: Brand.authPaperMuted, fontSize: 12.5, lineHeight: 18 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 14 },
 });

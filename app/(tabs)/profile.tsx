@@ -16,10 +16,12 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { DText, Kicker } from '@/components/ui/brand';
 import { ErrorBanner, Field, LoadingState, PrimaryButton } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchProfile, updateProfile, uploadAvatar } from '@/utils/api';
 
 export default function ProfileScreen() {
+  const bottomSpace = useTabBarSpace();
   const router = useRouter();
   const { user, updateUser, logout, showSplash, hideSplash } = useAuth();
   const [name, setName] = useState(user?.nama ?? '');
@@ -163,14 +165,14 @@ export default function ProfileScreen() {
               </View>
             </Pressable>
             <View style={{ flex: 1 }}>
-              <Kicker>Pelanggan DR Star</Kicker>
+              <Kicker>Pelanggan Lok-in</Kicker>
               <DText numberOfLines={2} style={styles.name}>{user?.nama}</DText>
               <Text numberOfLines={1} style={styles.email}>{user?.email}</Text>
             </View>
           </View>
         </View>
 
-        <View style={styles.content}>
+        <View style={[styles.content, { paddingBottom: bottomSpace }]}>
           {error ? <ErrorBanner message={error} /> : null}
           {success ? (
             <View style={styles.success} accessibilityRole="alert">

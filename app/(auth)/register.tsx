@@ -62,7 +62,7 @@ export default function RegisterScreen() {
 
   return (
     <AuthShell
-      kicker="Bergabung bersama DR Star"
+      kicker="Bergabung bersama Lok-in"
       title="Buat akun"
       subtitle="Daftar untuk mulai memesan event favoritmu."
       back={{ href: '/(auth)/welcome', label: 'Kembali' }}

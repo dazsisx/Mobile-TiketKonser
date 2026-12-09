@@ -42,6 +42,7 @@ export type EventItem = {
   banner?: string | null;
   status: 'draft' | 'aktif' | 'ditutup' | 'selesai';
   kategori_event?: string | null;
+  kota?: string | null;
   venue_layout?: string | null;
   artis?: {
     id: number;
@@ -60,6 +61,8 @@ export type OrderTicket = {
   qr_code: string | null;
 };
 
+export type RefundStatus = 'tunai' | 'menunggu' | 'manual' | 'berhasil';
+
 export type Order = {
   id: number;
   event_id: number;
@@ -70,7 +73,14 @@ export type Order = {
   bukti_bayar: string | null;
   payment_url?: string | null;
   payment_status?: string | null;
+  /** ISO; createdAt + masa bayar BE (default 30 mnt). Hanya ada untuk pesanan online pending lewat Midtrans, selain itu null. */
   batas_bayar?: string | null;
+  /** Terisi bila pesanan lunas lalu dibatalkan/di-refund; status_bayar saat itu 'ditolak'. */
+  dibatalkan_pada?: string | null;
+  /** Pengembalian dana pesanan batal: tunai | menunggu | manual | berhasil; null = tidak ada refund. */
+  refund_status?: RefundStatus | null;
+  refund_jumlah?: string | null;
+  refund_pada?: string | null;
   kode_tiket: string | null;
   tiket?: OrderTicket[];
   createdAt?: string;
@@ -85,6 +95,15 @@ type ApiResponse<T> = {
   data: T;
   total?: number;
 };
+
+/**
+ * Selisih jam server - jam perangkat (ms), diperbarui dari `server_time` yang dikirim BE di /pesanan/riwayat dan
+ * /pesanan/:id. Dipakai hanya agar hitung mundur tampil akurat walau jam HP meleset; status tetap dari BE.
+ */
+let serverClockOffset = 0;
+export function serverNow() {
+  return Date.now() + serverClockOffset;
+}
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -109,15 +128,19 @@ async function request<T>(
   try {
     response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
   } catch (error) {
+    // Gagal sebelum ada respons (server mati, alamat salah, tidak ada internet, atau diblokir CORS di web).
+    if (__DEV__) console.warn(`[api] ${options.method ?? 'GET'} ${API_BASE_URL}${path} gagal:`, error);
     throw new ApiError(
-      error instanceof Error ? error.message : 'Tidak dapat terhubung ke server.',
+      `Tidak dapat terhubung ke server (${API_ORIGIN}). Pastikan backend menyala dan alamat API di .env sudah benar, lalu coba lagi.`,
       0
     );
   }
 
   const body = (await response.json().catch(() => null)) as
-    | { success?: boolean; message?: string; data?: T }
+    | { success?: boolean; message?: string; data?: T; server_time?: string }
     | null;
+  const serverTime = body?.server_time ? new Date(body.server_time).getTime() : Number.NaN;
+  if (Number.isFinite(serverTime)) serverClockOffset = serverTime - Date.now();
   if (!response.ok || !body?.success) {
     throw new ApiError(
       body?.message ?? `Permintaan gagal (status ${response.status}).`,
@@ -191,8 +214,24 @@ export async function fetchEventById(id: string | number) {
   return request<EventItem>(`/event/${encodeURIComponent(String(id))}`);
 }
 
-export async function fetchWishlist() {
-  return request<EventItem[]>('/wishlist');
+/** Baris wishlist dari GET /wishlist: event lengkap ada di properti `event` (kontrak sama dengan website). */
+type WishlistRow = { id: number; event_id: number; ditambahkan_pada?: string; event?: EventItem | null };
+
+/**
+ * GET /wishlist — daftar event yang disimpan, terbaru dulu.
+ * Backend mengirim baris wishlist ({ id, event_id, event }); baris dipetakan ke event-nya
+ * sehingga `id` hasilnya selalu id event, bukan id baris wishlist. Bentuk lama (event langsung) tetap diterima.
+ */
+export async function fetchWishlist(): Promise<EventItem[]> {
+  const rows = await request<Array<WishlistRow | EventItem>>('/wishlist');
+  return rows
+    .map((row) => ('event' in row ? (row.event ?? null) : row))
+    .filter((event): event is EventItem => event !== null);
+}
+
+/** GET /wishlist/ids — hanya id event yang disimpan (ringan, untuk status tombol hati). */
+export async function fetchWishlistIds() {
+  return request<number[]>('/wishlist/ids');
 }
 
 export async function addToWishlist(eventId: number) {
@@ -257,6 +296,52 @@ export async function resetPassword(payload: {
   return request<null>(
     '/auth/reset-password',
     { method: 'POST', body: JSON.stringify(payload) },
+    false
+  );
+}
+
+/* ---------- cek pesanan tanpa login (OTP) ---------- */
+
+export type CekTicket = {
+  nomor_urut: number;
+  status: 'aktif' | 'terpakai' | 'dibatalkan';
+  digunakan_pada: string | null;
+  /** data URL PNG; hanya ada untuk tiket yang masih aktif */
+  qr_code: string | null;
+};
+
+/** Bentuk respons POST /pesanan/cek/verifikasi (BE utils/cekPembelian.js: formatHasilPembelian). */
+export type CekPembelianResult = {
+  kode_tiket: string | null;
+  status_bayar: 'pending' | 'lunas' | 'ditolak' | 'kadaluarsa';
+  order_type: 'online' | 'offline';
+  jumlah: number;
+  total_harga: number;
+  dibuat_pada: string | null;
+  nama_pembeli: string | null;
+  event: { id: number; nama_event: string; tanggal: string; lokasi: string; status: string } | null;
+  kategori: { nama_kelas: string; harga: number } | null;
+  bukti_bayar_terunggah: boolean;
+  tiket: CekTicket[];
+};
+
+/** Salah satu: email ATAU no_telepon (BE menolak bila keduanya/tidak ada). */
+export type CekContact = { email: string } | { no_telepon: string };
+
+/** POST /pesanan/cek/kirim-otp — OTP 6 digit dikirim ke email pembeli. Balasan selalu sama agar kontak tidak bisa ditebak. */
+export async function kirimOtpCekPesanan(contact: CekContact) {
+  return request<{ otp_length: number; berlaku_menit: number }>(
+    '/pesanan/cek/kirim-otp',
+    { method: 'POST', body: JSON.stringify(contact) },
+    false
+  );
+}
+
+/** POST /pesanan/cek/verifikasi — OTP sekali pakai; berhasil = daftar pesanan milik kontak tersebut (maks. 20). */
+export async function verifikasiOtpCekPesanan(contact: CekContact, otp: string) {
+  return request<CekPembelianResult[]>(
+    '/pesanan/cek/verifikasi',
+    { method: 'POST', body: JSON.stringify({ ...contact, otp }) },
     false
   );
 }

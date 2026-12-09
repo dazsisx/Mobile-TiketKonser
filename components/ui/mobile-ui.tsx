@@ -52,13 +52,15 @@ export function AppScreen({
   );
 }
 
-export function BrandLogo({ size = 58 }: { size?: number }) {
+/** Logo Lok-in (dari FE public/logo-lok-in-transparent.svg). `mark` = hanya penanda pin, untuk badge bulat. `size` = tinggi. */
+export function BrandLogo({ size = 58, variant = 'full' }: { size?: number; variant?: 'full' | 'mark' }) {
+  const mark = variant === 'mark';
   return (
     <Image
-      accessibilityLabel="DR Star"
-      source={require('@/assets/images/logobaru.png')}
+      accessibilityLabel="Lok-in"
+      source={mark ? require('@/assets/images/logo-mark.png') : require('@/assets/images/logo-lok-in.png')}
       contentFit="contain"
-      style={{ width: size * 2.2, height: size }}
+      style={{ width: size * (mark ? 0.8 : 3.59), height: size }}
     />
   );
 }

@@ -11,12 +11,12 @@ import PurchaseHeader from '@/components/pembelian/purchase-header';
 import { BrandButton, DText, EmptyState, Perforation, SectionTitle, Skeleton, StatusBadge } from '@/components/ui/brand';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
-import { STATUS_LABEL, STATUS_TONE, statusOf } from '@/utils/format';
+import { STATUS_LABEL, STATUS_TONE, formatSisaWaktu, refundInfo, statusOf } from '@/utils/format';
 import Grain from '@/components/ui/grain';
-import { fetchEventById, fetchMyOrder, uploadPaymentProof, formatJam, formatRupiah, formatTanggal, getImageUrl, type EventItem, type Order } from '@/utils/api';
+import { fetchEventById, fetchMyOrder, serverNow, uploadPaymentProof, formatJam, formatRupiah, formatTanggal, getImageUrl, type EventItem, type Order } from '@/utils/api';
 
 const POLL_INTERVAL_MS = 5000;
-type Stage = 'bayar' | 'verifikasi' | 'lunas' | 'ditolak' | 'kadaluarsa';
+type Stage = 'bayar' | 'verifikasi' | 'lunas' | 'ditolak' | 'dibatalkan' | 'kadaluarsa';
 type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
 const STAGE: Record<Stage, { title: string; desc: string; tone: 'gold' | 'teal' | 'red'; icon: IconName }> = {
@@ -44,6 +44,12 @@ const STAGE: Record<Stage, { title: string; desc: string; tone: 'gold' | 'teal' 
     tone: 'red',
     icon: 'cancel',
   },
+  dibatalkan: {
+    title: 'Pesanan Dibatalkan',
+    desc: 'Pesanan ini dibatalkan dan tiketnya tidak berlaku lagi. Informasi pengembalian dana ada di bawah.',
+    tone: 'red',
+    icon: 'event-busy',
+  },
   kadaluarsa: {
     title: 'Pesanan Kedaluwarsa',
     desc: 'Batas waktu pembayaran sudah lewat. Silakan buat pesanan baru.',
@@ -55,18 +61,9 @@ const TONE_COLOR = { gold: Brand.gold, teal: Brand.mint, red: '#F87171' } as con
 
 function stageOf(order: Order): Stage {
   if (order.status_bayar === 'lunas') return 'lunas';
-  if (order.status_bayar === 'ditolak') return 'ditolak';
+  if (order.status_bayar === 'ditolak') return order.dibatalkan_pada ? 'dibatalkan' : 'ditolak';
   if (order.status_bayar === 'kadaluarsa') return 'kadaluarsa';
   return order.bukti_bayar ? 'verifikasi' : 'bayar';
-}
-
-function formatSisa(ms: number) {
-  const total = Math.max(0, Math.ceil(ms / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const dua = (n: number) => String(n).padStart(2, '0');
-  return h > 0 ? `${h}:${dua(m)}:${dua(s)}` : `${dua(m)}:${dua(s)}`;
 }
 
 function qrSource(value: string) {
@@ -81,7 +78,7 @@ export default function OrderStatusScreen() {
   const [event, setEvent] = useState<EventItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   const autoOpened = useRef(false);
   const [proof, setProof] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -121,7 +118,7 @@ export default function OrderStatusScreen() {
 
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(timer);
   }, [waiting]);
 
@@ -233,6 +230,9 @@ export default function OrderStatusScreen() {
     ['Jumlah', `${order.jumlah} tiket`],
     ['Total', formatRupiah(order.total_harga)],
     ...(created ? ([['Dipesan', `${formatTanggal(created)}, ${formatJam(created)}`]] as [string, string][]) : []),
+    ...(stage === 'bayar' && order.batas_bayar
+      ? ([['Batas pembayaran', `${formatTanggal(order.batas_bayar)}, ${formatJam(order.batas_bayar)}`]] as [string, string][])
+      : []),
   ];
 
   return (
@@ -262,11 +262,17 @@ export default function OrderStatusScreen() {
                 {sisa !== null && sisa > 0 ? (
                   <View style={[styles.timer, sisa < 5 * 60000 && { backgroundColor: '#FDE2E0' }]} accessibilityRole="timer">
                     <MaterialIcons name="schedule" size={14} color={sisa < 5 * 60000 ? '#9B1C1C' : '#6B4300'} />
-                    <Text style={[styles.timerText, sisa < 5 * 60000 && { color: '#9B1C1C' }]}>Bayar dalam {formatSisa(sisa)}</Text>
+                    <Text style={[styles.timerText, sisa < 5 * 60000 && { color: '#9B1C1C' }]}>Bayar dalam {formatSisaWaktu(sisa)}</Text>
+                  </View>
+                ) : null}
+                {sisa !== null && sisa <= 0 ? (
+                  <View style={styles.expiring} accessibilityRole="alert">
+                    <MaterialIcons name="hourglass-top" size={16} color="#6B4300" />
+                    <Text style={styles.expiringText}>Batas waktu pembayaran habis. Menunggu konfirmasi status dari server…</Text>
                   </View>
                 ) : null}
                 <View style={{ marginTop: 16 }}>
-                  {order.payment_url ? (
+                  {sisa !== null && sisa <= 0 ? null : order.payment_url ? (
                     <BrandButton label="Pilih metode pembayaran" icon="arrow-forward" onPress={() => void openPayment()} />
                   ) : (
                     <View style={{ gap: 12 }}>
@@ -336,6 +342,9 @@ export default function OrderStatusScreen() {
             </View>
           ) : null}
 
+          {/* ===== pembatalan & refund ===== */}
+          {stage === 'dibatalkan' ? <CancelCard order={order} /> : null}
+
           {/* ===== kode booking ===== */}
           <View style={styles.booking}>
             <Text style={[styles.label, { color: 'rgba(255,244,220,0.7)' }]}>KODE BOOKING</Text>
@@ -358,7 +367,7 @@ export default function OrderStatusScreen() {
           </View>
 
           <BrandButton tone="ink" label="Lihat semua pesanan" onPress={goBack} />
-          {stage === 'ditolak' || stage === 'kadaluarsa' ? (
+          {stage === 'ditolak' || stage === 'dibatalkan' || stage === 'kadaluarsa' ? (
             <BrandButton
               tone="ghost"
               label="Pesan ulang"
@@ -371,7 +380,33 @@ export default function OrderStatusScreen() {
   );
 }
 
+function CancelCard({ order }: { order: Order }) {
+  const refund = refundInfo(order);
+  if (!refund) return null;
+  const rows: [string, string][] = [];
+  if (order.dibatalkan_pada) rows.push(['Dibatalkan', `${formatTanggal(order.dibatalkan_pada)}, ${formatJam(order.dibatalkan_pada)}`]);
+  if (order.refund_jumlah) rows.push(['Jumlah refund', formatRupiah(order.refund_jumlah)]);
+  if (order.refund_pada) rows.push(['Dana dikembalikan', `${formatTanggal(order.refund_pada)}, ${formatJam(order.refund_pada)}`]);
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardPad}>
+        <Text style={styles.label}>PENGEMBALIAN DANA</Text>
+        <View style={{ marginTop: 8, alignSelf: 'flex-start' }}><StatusBadge tone={refund.tone} label={refund.label} /></View>
+        <Text style={[styles.muted, { marginTop: 10 }]}>{refund.text}</Text>
+        {rows.map(([label, value], index) => (
+          <View key={label} style={[styles.row, { borderTopWidth: 1, borderTopColor: Brand.line, marginTop: index === 0 ? 10 : 0 }]}>
+            <Text style={styles.rowLabel}>{label}</Text>
+            <Text style={styles.rowValue}>{value}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  expiring: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: '#FBE6B8' },
+  expiringText: { flex: 1, color: '#6B4300', fontSize: 13, lineHeight: 19, fontWeight: '600' },
   page: { flex: 1, backgroundColor: Brand.paper },
   statusBlock: { backgroundColor: Brand.ink, paddingHorizontal: 16, paddingBottom: 30, alignItems: 'flex-start' },
   statusIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },

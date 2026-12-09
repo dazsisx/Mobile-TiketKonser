@@ -7,6 +7,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import PaperTicket from '@/components/pembelian/paper-ticket';
 import { BrandButton, DText, EmptyState, FlyerHero, Skeleton, StatusBadge } from '@/components/ui/brand';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { Brand } from '@/constants/theme';
 import { fetchWishlist, formatRupiah, getImageUrl, removeFromWishlist, type EventItem } from '@/utils/api';
 import { formatHariTanggal, formatJamWib, ketersediaan, rentangHarga, sisaOf } from '@/utils/format';
@@ -15,6 +16,7 @@ const TIER_PREVIEW = 3;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export default function WishlistScreen() {
+  const bottomSpace = useTabBarSpace();
   const router = useRouter();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,7 +73,7 @@ export default function WishlistScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={Brand.gold} />}
         showsVerticalScrollIndicator={false}>
         <FlyerHero

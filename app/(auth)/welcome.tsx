@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
+import PosterMarquee from '@/components/auth/poster-marquee';
 import { BrandButton, DText, Kicker, Ribbon } from '@/components/ui/brand';
 import { BrandLogo } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
@@ -13,9 +14,10 @@ export default function WelcomeScreen() {
   const router = useRouter();
   return (
     <SafeAreaView style={styles.safeArea}>
+      <PosterMarquee />
       <Image source={require('@/assets/images/ballonbaru1.png')} contentFit="contain" style={styles.balloon} />
       <View style={styles.content}>
-        <View style={styles.logo}><BrandLogo size={38} /></View>
+        <View style={styles.logo}><BrandLogo variant="mark" size={36} /></View>
 
         <Animated.View entering={FadeInDown.springify().damping(16).stiffness(95)} style={styles.hero}>
           <Kicker>Temukan acara favoritmu</Kicker>
@@ -28,6 +30,9 @@ export default function WelcomeScreen() {
         <Animated.View entering={FadeInUp.delay(140).springify().damping(16).stiffness(100)} style={styles.actions}>
           <BrandButton label="Masuk ke akun" icon="arrow-forward" onPress={() => router.push('/(auth)/login')} />
           <BrandButton label="Buat akun baru" tone="ghostDark" onPress={() => router.push('/(auth)/register')} />
+          <Text accessibilityRole="link" onPress={() => router.push('/(auth)/cek-pesanan')} style={styles.cekLink}>
+            Cek pesanan tanpa login
+          </Text>
           <Text style={styles.legal}>
             Dengan melanjutkan, kamu menyetujui{' '}
             <Link href="/legal/terms" style={styles.link}>Syarat & Ketentuan</Link> dan{' '}
@@ -50,5 +55,6 @@ const styles = StyleSheet.create({
   subtitle: { marginTop: 18, color: 'rgba(255,244,220,0.8)', fontSize: 15.5, lineHeight: 24, maxWidth: 360 },
   actions: { gap: 12 },
   legal: { color: 'rgba(255,244,220,0.65)', fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 6 },
+  cekLink: { color: Brand.gold, fontSize: 14, fontWeight: '800', textAlign: 'center', paddingVertical: 6 },
   link: { color: Brand.gold, fontWeight: '700' },
 });

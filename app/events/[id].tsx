@@ -13,7 +13,7 @@ import { Brand } from '@/constants/theme';
 import {
   addToWishlist,
   fetchEventById,
-  fetchWishlist,
+  fetchWishlistIds,
   formatTanggal,
   getHargaTermurah,
   getImageUrl,
@@ -47,9 +47,9 @@ export default function EventDetailScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [data, wishlist] = await Promise.all([fetchEventById(id), fetchWishlist().catch(() => [])]);
+      const [data, ids] = await Promise.all([fetchEventById(id), fetchWishlistIds().catch((): number[] => [])]);
       setEvent(data);
-      setSaved(wishlist.some((item) => item.id === data.id));
+      setSaved(ids.includes(data.id));
       setError('');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Event gagal dimuat.');

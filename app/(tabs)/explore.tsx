@@ -12,13 +12,26 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
+import FilterSheet from '@/components/events/filter-sheet';
 import { DText, EmptyState, Kicker, PosterCard, Skeleton } from '@/components/ui/brand';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { Brand } from '@/constants/theme';
 import { tampilPublik } from '@/utils/kategori';
-import { addToWishlist, fetchEvents, fetchWishlist, removeFromWishlist, type EventItem } from '@/utils/api';
+import {
+  DEFAULT_FILTERS,
+  SORT_LABEL,
+  adaFilterApapun,
+  dateLabel,
+  jumlahFilterAktif,
+  terapkanFilter,
+  type JelajahFilters,
+} from '@/utils/jelajah';
+import { kotaLabelDariSlug, kotaPilihan } from '@/utils/kota';
+import { addToWishlist, fetchEvents, fetchWishlistIds, removeFromWishlist, type EventItem } from '@/utils/api';
 
 export default function ExploreScreen() {
+  const bottomSpace = useTabBarSpace();
   const { width } = useWindowDimensions();
   const cardWidth = Math.floor((width - 32 - 14) / 2);
   const router = useRouter();
@@ -27,7 +40,10 @@ export default function ExploreScreen() {
   const search = typeof params.q === 'string' ? params.q : '';
   const [events, setEvents] = useState<EventItem[]>([]);
   const [wishlistIds, setWishlistIds] = useState<number[]>([]);
-  const [activeGenre, setActiveGenre] = useState('Semua');
+  const [filters, setFilters] = useState<JelajahFilters>(DEFAULT_FILTERS);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const activeGenre = filters.genre;
+  const setActiveGenre = (genre: string) => setFilters((current) => ({ ...current, genre }));
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -37,11 +53,15 @@ export default function ExploreScreen() {
   const load = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
     try {
-      const [allEvents, wishlist] = await Promise.all([fetchEvents(), fetchWishlist()]);
+      const [allEvents, ids] = await Promise.all([fetchEvents(), fetchWishlistIds().catch(() => null)]);
       setEvents(allEvents.filter(tampilPublik));
-      setWishlistIds(wishlist.map((event) => event.id));
       setError('');
-      setWishlistError('');
+      if (ids) {
+        setWishlistIds(ids);
+        setWishlistError('');
+      } else {
+        setWishlistError('Status wishlist belum dapat dimuat.');
+      }
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'Event gagal dimuat.';
       setError(message);
@@ -63,18 +83,15 @@ export default function ExploreScreen() {
     return ['Semua', ...available];
   }, [events]);
 
-  const filteredEvents = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase('id-ID');
-    return events.filter((event) => {
-      const artistGenre = event.artis?.genre?.trim() || 'Lainnya';
-      const matchesGenre = activeGenre === 'Semua' || artistGenre === activeGenre;
-      const searchable = [event.nama_event, event.lokasi, event.artis?.nama, artistGenre]
-        .filter(Boolean)
-        .join(' ')
-        .toLocaleLowerCase('id-ID');
-      return matchesGenre && (!query || searchable.includes(query));
-    });
-  }, [activeGenre, events, search]);
+  const filteredEvents = useMemo(() => terapkanFilter(events, filters, search), [events, filters, search]);
+  const activeCount = jumlahFilterAktif(filters);
+  const anyFilter = adaFilterApapun(filters, search);
+  const kotaOptions = useMemo(() => kotaPilihan(events), [events]);
+
+  function resetAll() {
+    setFilters(DEFAULT_FILTERS);
+    if (search) router.setParams({ q: '' });
+  }
 
   function openEvent(event: EventItem) {
     router.push({ pathname: '/events/[id]', params: { id: String(event.id) } });
@@ -105,7 +122,7 @@ export default function ExploreScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={Brand.gold} />}
         showsVerticalScrollIndicator={false}>
@@ -130,6 +147,60 @@ export default function ExploreScreen() {
             <Text numberOfLines={1} style={styles.queryText}>{`“${search}”`}</Text>
             <MaterialIcons name="close" size={17} color={Brand.gray} />
           </Pressable>
+        ) : null}
+
+        <View style={styles.toolbar}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={activeCount ? `Filter dan urutan, ${activeCount} aktif` : 'Filter dan urutan'}
+            onPress={() => setSheetOpen(true)}
+            style={[styles.filterButton, activeCount > 0 && styles.filterButtonOn]}>
+            <MaterialIcons name="tune" size={18} color={activeCount > 0 ? '#FFFFFF' : Brand.ink} />
+            <Text style={[styles.filterButtonText, activeCount > 0 && { color: '#FFFFFF' }]}>Filter & urutkan</Text>
+            {activeCount > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{activeCount}</Text></View> : null}
+          </Pressable>
+          {anyFilter ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Reset semua filter" hitSlop={8} onPress={resetAll} style={styles.resetButton}>
+              <MaterialIcons name="restart-alt" size={16} color={Brand.teal} />
+              <Text style={styles.resetText}>Reset</Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.activeRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Telusuri kategori"
+            onPress={() => router.push({ pathname: '/kategori/[slug]', params: { slug: 'semua', ...(search ? { q: search } : {}) } })}
+            style={styles.catLink}>
+            <MaterialIcons name="category" size={15} color={Brand.ink} />
+            <Text style={styles.catLinkText}>Telusuri kategori</Text>
+          </Pressable>
+        </ScrollView>
+
+        {activeCount > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.activeRow}>
+            {filters.kota ? (
+              <ActiveChip
+                label={kotaOptions.find((o) => o.slug === filters.kota)?.label ?? kotaLabelDariSlug(filters.kota)}
+                icon="place"
+                onRemove={() => setFilters((c) => ({ ...c, kota: null }))}
+              />
+            ) : null}
+            {filters.tanggal !== 'semua' ? (
+              <ActiveChip label={dateLabel(filters.tanggal)} icon="event" onRemove={() => setFilters((c) => ({ ...c, tanggal: 'semua' }))} />
+            ) : null}
+            {filters.hargaMin !== null || filters.hargaMax !== null ? (
+              <ActiveChip
+                label={hargaLabel(filters.hargaMin, filters.hargaMax)}
+                icon="payments"
+                onRemove={() => setFilters((c) => ({ ...c, hargaMin: null, hargaMax: null }))}
+              />
+            ) : null}
+            {filters.sort !== 'terdekat' ? (
+              <ActiveChip label={SORT_LABEL[filters.sort]} icon="sort" onRemove={() => setFilters((c) => ({ ...c, sort: 'terdekat' }))} />
+            ) : null}
+          </ScrollView>
         ) : null}
 
         <ScrollView horizontal contentContainerStyle={styles.categories} showsHorizontalScrollIndicator={false}>
@@ -185,10 +256,47 @@ export default function ExploreScreen() {
             ))}
           </View>
         ) : (
-          <EmptyState icon="search-off" title="Event tidak ditemukan" text="Ubah kata kunci atau pilih kategori lain." />
+          <EmptyState
+            icon="search-off"
+            title="Event tidak ditemukan"
+            text={anyFilter ? 'Tidak ada event yang cocok dengan filter ini. Ubah atau reset filter untuk melihat semuanya.' : 'Belum ada event yang tersedia.'}
+            action={anyFilter ? <Pressable accessibilityRole="button" onPress={resetAll} style={styles.emptyReset}><Text style={styles.resetText}>Reset filter</Text></Pressable> : undefined}
+          />
         )}
       </ScrollView>
+      <FilterSheet
+        visible={sheetOpen}
+        events={events}
+        value={filters}
+        onClose={() => setSheetOpen(false)}
+        onApply={(next) => {
+          setFilters(next);
+          setSheetOpen(false);
+        }}
+      />
     </SafeAreaView>
+  );
+}
+
+function formatRingkas(n: number) {
+  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(1)} jt`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)} rb`;
+  return String(n);
+}
+
+function hargaLabel(min: number | null, max: number | null) {
+  if (min !== null && max !== null) return `Rp${formatRingkas(min)} – ${formatRingkas(max)}`;
+  if (min !== null) return `≥ Rp${formatRingkas(min)}`;
+  return `≤ Rp${formatRingkas(max ?? 0)}`;
+}
+
+function ActiveChip({ label, icon, onRemove }: { label: string; icon: React.ComponentProps<typeof MaterialIcons>['name']; onRemove: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Hapus filter ${label}`} onPress={onRemove} style={styles.activeChip}>
+      <MaterialIcons name={icon} size={15} color={Brand.teal} />
+      <Text numberOfLines={1} style={styles.activeChipText}>{label}</Text>
+      <MaterialIcons name="close" size={15} color={Brand.gray} />
+    </Pressable>
   );
 }
 
@@ -201,6 +309,20 @@ const styles = StyleSheet.create({
   heartButton: { width: 44, height: 44, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   queryChip: { alignSelf: 'flex-start', maxWidth: '100%', minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.teal },
   queryText: { flexShrink: 1, color: Brand.ink, fontSize: 13.5, fontWeight: '700' },
+  toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  filterButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line },
+  filterButtonOn: { backgroundColor: Brand.teal, borderColor: Brand.teal },
+  filterButtonText: { color: Brand.ink, fontSize: 13.5, fontWeight: '700' },
+  badge: { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: Brand.gold, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: Brand.ink, fontSize: 11.5, fontWeight: '800' },
+  resetButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 42, paddingHorizontal: 6 },
+  resetText: { color: Brand.teal, fontSize: 13.5, fontWeight: '800' },
+  emptyReset: { paddingVertical: 8, paddingHorizontal: 12 },
+  activeRow: { gap: 8, paddingTop: 12 },
+  catLink: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: Brand.poster },
+  catLinkText: { color: Brand.ink, fontSize: 12.5, fontWeight: '700' },
+  activeChip: { maxWidth: 220, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.teal },
+  activeChipText: { flexShrink: 1, color: Brand.ink, fontSize: 12.5, fontWeight: '700' },
   categories: { gap: 9, paddingTop: 14, paddingBottom: 22 },
   categoryChip: { paddingHorizontal: 16, height: 40, justifyContent: 'center', borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line },
   categoryChipSelected: { backgroundColor: Brand.teal, borderColor: Brand.teal },

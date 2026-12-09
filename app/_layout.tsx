@@ -85,6 +85,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="events/[id]" />
+        <Stack.Screen name="kategori/[slug]" />
         <Stack.Screen name="pembelian/tiket/[id]" />
         <Stack.Screen name="pembelian/checkout/[id]" />
         <Stack.Screen name="pembelian/[id]" />

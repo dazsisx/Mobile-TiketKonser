@@ -53,7 +53,7 @@ export default function LaunchSplash({
 
   return (
     <Animated.View
-      accessibilityLabel="DR Star sedang dimuat"
+      accessibilityLabel="Lok-in sedang dimuat"
       entering={FadeIn.duration(250)}
       exiting={FadeOut.duration(350)}
       style={styles.screen}>
@@ -65,10 +65,10 @@ export default function LaunchSplash({
         <Animated.View
           entering={FadeInUp.springify().damping(16).stiffness(105)}
           style={[styles.logoCard, logoStyle]}>
-          <BrandLogo size={66} />
+          <BrandLogo size={56} />
         </Animated.View>
         <Animated.View entering={FadeInUp.delay(150).duration(600)} style={styles.copy}>
-          <Text style={styles.brand}>DR STAR</Text>
+          <Text style={styles.brand}>LOK-IN</Text>
           <Text style={styles.tagline}>Temukan event. Ciptakan cerita.</Text>
         </Animated.View>
       </View>
@@ -77,7 +77,7 @@ export default function LaunchSplash({
         <Text style={styles.loadingText}>{message}</Text>
       </Animated.View>
       <View style={styles.footer}>
-        <Text style={styles.version}>DR Star Mobile v1.0.0</Text>
+        <Text style={styles.version}>Lok-in Mobile v1.0.0</Text>
       </View>
       <View style={styles.bottomAccent} />
     </Animated.View>

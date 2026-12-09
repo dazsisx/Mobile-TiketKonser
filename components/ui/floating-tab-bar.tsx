@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
 import {
   Keyboard,
   Platform,
@@ -40,6 +40,8 @@ const PAD = 4; // jarak kapsul ke tepi pill
 const GAP = 10; // jarak pill ke tombol search
 const BOTTOM_GAP = 10;
 const BORDER = 1;
+/** Tinggi area yang ditempati tab bar di atas inset bawah (tinggi bar + jarak ke tepi). */
+export const TAB_BAR_FOOTPRINT = BAR_HEIGHT + BOTTOM_GAP;
 const ITEM_HEIGHT = BAR_HEIGHT - BORDER * 2 - PAD * 2;
 const ICON = 22;
 const LABEL_GAP = 6;
@@ -90,16 +92,14 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
   const [query, setQuery] = useState('');
   const s = useSharedValue(0); // 0 = tertutup, 1 = terbuka
   const kb = useSharedValue(0);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const exploreRoute = state.routes.find((route) => route.name === 'explore');
   const exploreQ = ((exploreRoute?.params as { q?: string } | undefined)?.q ?? '').toString();
   const onExplore = currentKey !== undefined && currentKey === exploreRoute?.key;
 
   // Saat bar tertutup, kolom search mengikuti filter yang aktif di halaman Jelajahi.
-  useEffect(() => {
-    if (!open) setQuery(exploreQ);
-  }, [exploreQ, open]);
+  const shown = open ? query : exploreQ;
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -123,6 +123,7 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
 
   function openSearch() {
     tick();
+    setQuery(exploreQ);
     setOpen(true);
     s.value = withSpring(1, SPRING);
     setTimeout(() => inputRef.current?.focus(), 140);
@@ -142,7 +143,7 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
   }
 
   function submitQuery() {
-    const q = query.trim();
+    const q = shown.trim();
     if (onExplore) router.setParams({ q });
     else router.navigate({ pathname: '/(tabs)/explore', params: { q } });
     closeSearch();
@@ -150,6 +151,11 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
 
   function pressTab(route: RouteLike) {
     const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+    // "Jelajah" membuka halaman Semua Kategori. Hasil pencarian tetap lewat kolom cari di bar ini.
+    if (route.name === 'explore') {
+      if (!event.defaultPrevented) router.push({ pathname: '/kategori/[slug]', params: { slug: 'semua' } });
+      return;
+    }
     if (route.key !== currentKey && !event.defaultPrevented) navigateToTab(route.key);
   }
 
@@ -253,14 +259,14 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
               accessibilityLabel="Cari event, artis, atau lokasi"
               placeholder="Cari event, artis, lokasi"
               placeholderTextColor={MUTED}
-              value={query}
+              value={shown}
               onChangeText={changeQuery}
               onSubmitEditing={submitQuery}
               returnKeyType="search"
               autoCorrect={false}
               style={styles.input}
             />
-            {query ? (
+            {shown ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Hapus pencarian"

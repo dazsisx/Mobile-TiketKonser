@@ -65,13 +65,20 @@ export function ketersediaan(event: EventItem): { bisaBeli: boolean; label: stri
   return { bisaBeli: true, label: 'Tiket tersedia' };
 }
 
-/** Status tampilan pesanan, sama dengan utils/pesanan.ts di FE. */
-export type StatusKey = 'menunggu-pembayaran' | 'menunggu-verifikasi' | 'berhasil' | 'ditolak' | 'kedaluwarsa';
+/**
+ * Status tampilan pesanan, diturunkan dari data BE seperti utils/pesanan.ts di FE: status_bayar
+ * (pending | lunas | ditolak | kadaluarsa), ada-tidaknya bukti bayar, dan dibatalkan_pada.
+ * Pesanan lunas yang dibatalkan admin memakai status_bayar 'ditolak' + dibatalkan_pada terisi (BE services/refundService.js);
+ * di Mobile ditampilkan sebagai kunci tersendiri "dibatalkan" agar tidak dikira pembayaran bermasalah.
+ * Mobile tidak pernah menentukan sendiri bahwa pesanan lunas/kedaluwarsa, termasuk saat hitung mundur habis.
+ */
+export type StatusKey = 'menunggu-pembayaran' | 'menunggu-verifikasi' | 'berhasil' | 'ditolak' | 'dibatalkan' | 'kedaluwarsa';
 export const STATUS_LABEL: Record<StatusKey, string> = {
   'menunggu-pembayaran': 'Menunggu Pembayaran',
   'menunggu-verifikasi': 'Menunggu Verifikasi',
   berhasil: 'Berhasil',
   ditolak: 'Ditolak',
+  dibatalkan: 'Dibatalkan',
   kedaluwarsa: 'Kedaluwarsa',
 };
 export const STATUS_TONE: Record<StatusKey, 'wait' | 'ok' | 'bad' | 'off'> = {
@@ -79,11 +86,60 @@ export const STATUS_TONE: Record<StatusKey, 'wait' | 'ok' | 'bad' | 'off'> = {
   'menunggu-verifikasi': 'wait',
   berhasil: 'ok',
   ditolak: 'bad',
+  dibatalkan: 'bad',
   kedaluwarsa: 'off',
 };
-export function statusOf(order: { status_bayar: string; bukti_bayar: string | null }): StatusKey {
+
+type StatusInput = {
+  status_bayar: string;
+  bukti_bayar: string | null;
+  batas_bayar?: string | null;
+  dibatalkan_pada?: string | null;
+};
+
+export function statusOf(order: StatusInput): StatusKey {
   if (order.status_bayar === 'lunas') return 'berhasil';
-  if (order.status_bayar === 'ditolak') return 'ditolak';
+  if (order.status_bayar === 'ditolak') return order.dibatalkan_pada ? 'dibatalkan' : 'ditolak';
   if (order.status_bayar === 'kadaluarsa') return 'kedaluwarsa';
   return order.bukti_bayar ? 'menunggu-verifikasi' : 'menunggu-pembayaran';
+}
+
+/** Sisa waktu bayar (ms; <= 0 = batas terlewati). null bila pesanan tidak punya batas bayar aktif. */
+export function sisaWaktuBayar(order: StatusInput, now: number) {
+  if (order.status_bayar !== 'pending' || order.bukti_bayar || !order.batas_bayar) return null;
+  const batas = new Date(order.batas_bayar).getTime();
+  return Number.isNaN(batas) ? null : batas - now;
+}
+
+/** "24:59", atau "1:05:09" bila lebih dari satu jam. */
+export function formatSisaWaktu(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/**
+ * Keterangan pengembalian dana untuk pesanan batal, dari refund_status (arti nilai: BE services/refundService.js).
+ * Tidak ada janji waktu karena BE tidak menyebutkannya.
+ */
+export function refundInfo(order: { dibatalkan_pada?: string | null; refund_status?: string | null }): {
+  label: string;
+  text: string;
+  tone: 'ok' | 'wait';
+} | null {
+  if (!order.dibatalkan_pada) return null;
+  switch (order.refund_status) {
+    case 'berhasil':
+      return { label: 'Dana dikembalikan', text: 'Dana pesanan ini sudah dikembalikan ke pembeli. Tiketnya tidak berlaku lagi.', tone: 'ok' };
+    case 'tunai':
+      return { label: 'Dikembalikan tunai', text: 'Dana pesanan ini sudah dikembalikan secara tunai di loket. Tiketnya tidak berlaku lagi.', tone: 'ok' };
+    case 'menunggu':
+      return { label: 'Refund diproses', text: 'Pengembalian dana sedang diproses ke metode pembayaran asal. Tiketnya tidak berlaku lagi.', tone: 'wait' };
+    case 'manual':
+      return { label: 'Refund manual', text: 'Dana dikembalikan secara manual oleh penyelenggara. Hubungi penyelenggara bila belum diterima. Tiketnya tidak berlaku lagi.', tone: 'wait' };
+    default:
+      return { label: 'Dibatalkan', text: 'Pesanan ini dibatalkan dan tiketnya tidak berlaku lagi. Hubungi penyelenggara untuk informasi pengembalian dana.', tone: 'wait' };
+  }
 }

@@ -47,7 +47,7 @@ export default function AuthShell({
                   </Pressable>
                 </Link>
               ) : <View />}
-              <View style={styles.logo}><BrandLogo size={34} /></View>
+              <View style={styles.logo}><BrandLogo variant="mark" size={32} /></View>
             </View>
 
             <Animated.View entering={FadeInDown.springify().damping(18).stiffness(110)}>

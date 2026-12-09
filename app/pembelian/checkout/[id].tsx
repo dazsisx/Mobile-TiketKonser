@@ -202,10 +202,10 @@ export default function CheckoutScreen() {
             <Card title="Persetujuan" icon="check">
               <View style={{ gap: 10 }}>
                 <Check checked={agreeTerms} onChange={setAgreeTerms}>
-                  Saya setuju dengan <Link href="/legal/terms" style={styles.link}>Syarat & Ketentuan</Link> yang berlaku di DR Star.
+                  Saya setuju dengan <Link href="/legal/terms" style={styles.link}>Syarat & Ketentuan</Link> yang berlaku di Lok-in.
                 </Check>
                 <Check checked={agreePrivacy} onChange={setAgreePrivacy}>
-                  Saya menyetujui <Link href="/legal/privacy" style={styles.link}>Kebijakan Privasi & Pemrosesan Data</Link> DR Star.
+                  Saya menyetujui <Link href="/legal/privacy" style={styles.link}>Kebijakan Privasi & Pemrosesan Data</Link> Lok-in.
                 </Check>
               </View>
             </Card>

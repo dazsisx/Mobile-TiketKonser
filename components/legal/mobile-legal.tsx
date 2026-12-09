@@ -132,12 +132,12 @@ export default function MobileLegal({ variant }: { variant: 'terms' | 'privacy' 
       />
       <View style={styles.switcher}>
         <Link href="/legal/terms" asChild>
-          <Pressable style={[styles.switchItem, isTerms && styles.switchActive]}>
+          <Pressable style={StyleSheet.flatten([styles.switchItem, isTerms && styles.switchActive])}>
             <Text style={[styles.switchText, isTerms && styles.switchTextActive]}>Ketentuan</Text>
           </Pressable>
         </Link>
         <Link href="/legal/privacy" asChild>
-          <Pressable style={[styles.switchItem, !isTerms && styles.switchActive]}>
+          <Pressable style={StyleSheet.flatten([styles.switchItem, !isTerms && styles.switchActive])}>
             <Text style={[styles.switchText, !isTerms && styles.switchTextActive]}>Privasi</Text>
           </Pressable>
         </Link>

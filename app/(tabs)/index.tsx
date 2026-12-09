@@ -17,12 +17,14 @@ import HomeBanner from '@/components/events/home-banner';
 import { DText, Kicker, PosterCard, Ribbon, SectionTitle, Skeleton } from '@/components/ui/brand';
 import { BrandLogo, ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchEvents, type EventItem } from '@/utils/api';
 import { totalTerjual } from '@/utils/format';
-import { KATEGORI_LABEL, tampilPublik } from '@/utils/kategori';
+import { KATEGORI_LABEL, PAGE_KATEGORI, tampilPublik } from '@/utils/kategori';
 
 export default function HomeScreen() {
+  const bottomSpace = useTabBarSpace();
   const router = useRouter();
   const { user, startupError } = useAuth();
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -75,11 +77,11 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadEvents(true)} tintColor={Brand.gold} />}
         showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <BrandLogo size={40} />
+          <BrandLogo size={34} />
           <View style={styles.headerActions}>
             <Pressable
               accessibilityRole="button"
@@ -140,6 +142,23 @@ export default function HomeScreen() {
               </View>
             )}
             <Ribbon words={KATEGORI_LABEL} />
+
+            <View style={[styles.pad, { marginTop: 26 }]}>
+              <SectionTitle icon="category" title="Kategori" hint="Telusuri acara berdasarkan jenisnya" />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.genreList}>
+                {PAGE_KATEGORI.map((k) => (
+                  <Pressable
+                    key={k.slug}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Kategori ${k.label}`}
+                    onPress={() => router.push({ pathname: '/kategori/[slug]', params: { slug: k.slug } })}
+                    style={styles.genreChip}>
+                    <View style={[styles.catDot, { backgroundColor: k.theme.accent }]} />
+                    <Text style={styles.genreText}>{k.label}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
 
             {genres.length ? (
               <View style={[styles.pad, { marginTop: 26 }]}>
@@ -245,6 +264,7 @@ const styles = StyleSheet.create({
     borderColor: Brand.line,
     backgroundColor: '#FFFFFF',
   },
+  catDot: { width: 10, height: 10, borderRadius: 5 },
   genreText: { color: Brand.ink, fontSize: 13.5, fontWeight: '700' },
   section: { marginTop: 44 },
   seeAllWrap: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 4 },
