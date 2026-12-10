@@ -95,7 +95,7 @@ export default function KategoriScreen() {
 
   function goBack() {
     if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)/explore');
+    else router.replace('/(tabs)');
   }
 
   return (

@@ -21,7 +21,7 @@ import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchEvents, type EventItem } from '@/utils/api';
 import { totalTerjual } from '@/utils/format';
-import { KATEGORI_LABEL, PAGE_KATEGORI, tampilPublik } from '@/utils/kategori';
+import { KATEGORI_LABEL, tampilPublik } from '@/utils/kategori';
 
 export default function HomeScreen() {
   const bottomSpace = useTabBarSpace();
@@ -66,9 +66,10 @@ export default function HomeScreen() {
   const newestEvents = [...events].sort((a, b) => b.id - a.id).slice(0, 8);
   const topIds = new Set(topEvents.map((event) => event.id));
   const otherEvents = events.filter((event) => !topIds.has(event.id)).slice(0, 8);
-  const genres = Array.from(
-    new Set(events.map((event) => event.artis?.genre?.trim()).filter((genre): genre is string => Boolean(genre)))
-  ).slice(0, 8);
+
+  function openSemuaKategori() {
+    router.navigate('/(tabs)/explore');
+  }
 
   function openEvent(event: EventItem) {
     router.push({ pathname: '/events/[id]', params: { id: String(event.id) } });
@@ -143,39 +144,6 @@ export default function HomeScreen() {
             )}
             <Ribbon words={KATEGORI_LABEL} />
 
-            <View style={[styles.pad, { marginTop: 26 }]}>
-              <SectionTitle icon="category" title="Kategori" hint="Telusuri acara berdasarkan jenisnya" />
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.genreList}>
-                {PAGE_KATEGORI.map((k) => (
-                  <Pressable
-                    key={k.slug}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Kategori ${k.label}`}
-                    onPress={() => router.push({ pathname: '/kategori/[slug]', params: { slug: k.slug } })}
-                    style={styles.genreChip}>
-                    <View style={[styles.catDot, { backgroundColor: k.theme.accent }]} />
-                    <Text style={styles.genreText}>{k.label}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </View>
-
-            {genres.length ? (
-              <View style={[styles.pad, { marginTop: 26 }]}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.genreList}>
-                  {genres.map((genre) => (
-                    <Pressable
-                      key={genre}
-                      onPress={() => router.push({ pathname: '/(tabs)/explore', params: { genre } })}
-                      style={styles.genreChip}>
-                      <MaterialIcons name="music-note" size={16} color={Brand.teal} />
-                      <Text style={styles.genreText}>{genre}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : null}
-
             {topEvents.length ? (
               <View style={styles.section}>
                 <View style={styles.pad}>
@@ -184,7 +152,7 @@ export default function HomeScreen() {
                     title="Event Teratas"
                     hint={topAdaPenjualan ? 'Tiket paling laris saat ini' : 'Acara yang akan segera hadir'}
                   />
-                  <Pressable onPress={() => router.push('/(tabs)/explore')} style={styles.seeAllWrap}>
+                  <Pressable onPress={() => openSemuaKategori()} style={styles.seeAllWrap}>
                     <Text style={styles.seeAll}>Lihat semua</Text>
                   </Pressable>
                 </View>
@@ -200,7 +168,7 @@ export default function HomeScreen() {
               <View style={styles.section}>
                 <View style={styles.pad}>
                   <SectionTitle icon="schedule" title="Event Terbaru" />
-                  <Pressable onPress={() => router.push('/(tabs)/explore')} style={styles.seeAllWrap}>
+                  <Pressable onPress={() => openSemuaKategori()} style={styles.seeAllWrap}>
                     <Text style={styles.seeAll}>Lihat semua</Text>
                   </Pressable>
                   <View style={styles.grid}>
@@ -216,7 +184,7 @@ export default function HomeScreen() {
               <View style={styles.section}>
                 <View style={styles.pad}>
                   <SectionTitle icon="thumb-up" title="Jelajahi Acara Lainnya" />
-                  <Pressable onPress={() => router.push('/(tabs)/explore')} style={styles.seeAllWrap}>
+                  <Pressable onPress={() => openSemuaKategori()} style={styles.seeAllWrap}>
                     <Text style={styles.seeAll}>Lihat semua</Text>
                   </Pressable>
                 </View>
@@ -252,20 +220,6 @@ const styles = StyleSheet.create({
   retryText: { color: Brand.teal, fontSize: 13, fontWeight: '800' },
   emptyBanner: { height: 300, alignItems: 'center', justifyContent: 'center', backgroundColor: Brand.ink },
   emptyBannerText: { color: 'rgba(255,255,255,0.6)', fontSize: 14, fontWeight: '500' },
-  genreList: { gap: 9 },
-  genreChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 15,
-    paddingVertical: 9,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: Brand.line,
-    backgroundColor: '#FFFFFF',
-  },
-  catDot: { width: 10, height: 10, borderRadius: 5 },
-  genreText: { color: Brand.ink, fontSize: 13.5, fontWeight: '700' },
   section: { marginTop: 44 },
   seeAllWrap: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 4 },
   seeAll: { color: Brand.teal, fontSize: 13.5, fontWeight: '700', textDecorationLine: 'underline' },

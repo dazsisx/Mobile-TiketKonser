@@ -150,7 +150,7 @@ export default function OrdersScreen() {
               icon="confirmation-number"
               title="Belum ada pembelian"
               text="Kamu belum pernah memesan tiket. Temukan konser favoritmu, dan setiap transaksi akan tercatat di sini."
-              action={<BrandButton label="Cari konser" icon="arrow-forward" onPress={() => router.push('/(tabs)/explore')} />}
+              action={<BrandButton label="Cari konser" icon="arrow-forward" onPress={() => router.navigate('/(tabs)/explore')} />}
             />
           </View>
         ) : (

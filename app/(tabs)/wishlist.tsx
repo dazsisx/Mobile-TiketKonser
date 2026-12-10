@@ -106,7 +106,7 @@ export default function WishlistScreen() {
               icon="favorite-border"
               title="Wishlist masih kosong"
               text="Tekan ikon hati pada event yang kamu suka, dan event itu akan tersimpan di sini."
-              action={<BrandButton label="Jelajahi event" icon="arrow-forward" onPress={() => router.push('/(tabs)/explore')} />}
+              action={<BrandButton label="Jelajahi event" icon="arrow-forward" onPress={() => router.navigate('/(tabs)/explore')} />}
             />
           </View>
         ) : (

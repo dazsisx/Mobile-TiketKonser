@@ -77,7 +77,10 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
 
   const currentKey = state.routes[state.index]?.key;
   const routes = TABS.map((tab) => state.routes.find((route) => route.name === tab.name));
-  const activeIdx = routes.findIndex((route) => route?.key === currentKey);
+  // Halaman kategori adalah bagian dari Jelajah, jadi tab Jelajah tetap menyala di sana.
+  const currentName = state.routes[state.index]?.name ?? '';
+  const activeName = currentName === 'cari' ? 'explore' : currentName;
+  const activeIdx = TABS.findIndex((tab) => tab.name === activeName);
 
   // pos = posisi kapsul (pecahan saat meluncur), has = 1 bila salah satu tab di bar sedang aktif.
   const pos = useSharedValue(Math.max(activeIdx, 0));
@@ -94,7 +97,7 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
   const kb = useSharedValue(0);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-  const exploreRoute = state.routes.find((route) => route.name === 'explore');
+  const exploreRoute = state.routes.find((route) => route.name === 'cari');
   const exploreQ = ((exploreRoute?.params as { q?: string } | undefined)?.q ?? '').toString();
   const onExplore = currentKey !== undefined && currentKey === exploreRoute?.key;
 
@@ -145,17 +148,12 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
   function submitQuery() {
     const q = shown.trim();
     if (onExplore) router.setParams({ q });
-    else router.navigate({ pathname: '/(tabs)/explore', params: { q } });
+    else router.navigate({ pathname: '/(tabs)/cari', params: { q } });
     closeSearch();
   }
 
   function pressTab(route: RouteLike) {
     const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-    // "Jelajah" membuka halaman Semua Kategori. Hasil pencarian tetap lewat kolom cari di bar ini.
-    if (route.name === 'explore') {
-      if (!event.defaultPrevented) router.push({ pathname: '/kategori/[slug]', params: { slug: 'semua' } });
-      return;
-    }
     if (route.key !== currentKey && !event.defaultPrevented) navigateToTab(route.key);
   }
 

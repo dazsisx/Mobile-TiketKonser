@@ -4,10 +4,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import PurchaseHeader from '@/components/pembelian/purchase-header';
+import SnapEmbed from '@/components/pembelian/snap-embed';
 import { BrandButton, DText, EmptyState, Perforation, SectionTitle, Skeleton, StatusBadge } from '@/components/ui/brand';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
@@ -134,9 +135,10 @@ export default function OrderStatusScreen() {
     void poll();
   }, [order?.payment_url, poll]);
 
-  // Datang langsung dari checkout: buka pembayaran satu kali.
+  // Hanya di web (tidak ada WebView): datang dari checkout, buka halaman pembayaran satu kali.
+  // Di aplikasi, metode pembayaran tampil langsung di halaman ini (SnapEmbed).
   useEffect(() => {
-    if (bayar === '1' && waiting && !autoOpened.current) {
+    if (Platform.OS === 'web' && bayar === '1' && waiting && !autoOpened.current) {
       autoOpened.current = true;
       void openPayment();
     }
@@ -273,7 +275,17 @@ export default function OrderStatusScreen() {
                 ) : null}
                 <View style={{ marginTop: 16 }}>
                   {sisa !== null && sisa <= 0 ? null : order.payment_url ? (
-                    <BrandButton label="Pilih metode pembayaran" icon="arrow-forward" onPress={() => void openPayment()} />
+                    Platform.OS === 'web' ? (
+                      <BrandButton label="Pilih metode pembayaran" icon="arrow-forward" onPress={() => void openPayment()} />
+                    ) : (
+                      <View style={{ gap: 10 }}>
+                        <Text style={styles.methodTitle}>Pilih metode pembayaran</Text>
+                        <SnapEmbed uri={order.payment_url} onReturn={() => void poll()} />
+                        <Pressable accessibilityRole="link" onPress={() => void openPayment()} hitSlop={8}>
+                          <Text style={styles.browserLink}>Ada kendala? Buka di browser</Text>
+                        </Pressable>
+                      </View>
+                    )
                   ) : (
                     <View style={{ gap: 12 }}>
                       <Text style={styles.muted}>
@@ -294,7 +306,7 @@ export default function OrderStatusScreen() {
                 </View>
                 <BrandButton tone="ghost" label="Periksa status pembayaran" icon="refresh" trailing={false} compact onPress={() => void poll()} style={{ marginTop: 10 }} />
                 <Text style={[styles.muted, { marginTop: 12 }]}>
-                  Status diperbarui otomatis. Setelah bayar, kembali ke aplikasi ini dan QR tiket akan muncul.
+                  Status diperbarui otomatis. Setelah bayar, QR tiket akan muncul di halaman ini.
                 </Text>
               </View>
             </View>
@@ -423,6 +435,8 @@ const styles = StyleSheet.create({
   dropIcon: { width: 40, height: 40, borderRadius: 10, backgroundColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
   dropTitle: { color: Brand.ink, fontSize: 14.5, fontWeight: '700' },
   muted: { color: Brand.gray, fontSize: 13, lineHeight: 19 },
+  methodTitle: { color: Brand.ink, fontSize: 15, fontWeight: '800' },
+  browserLink: { color: Brand.teal, fontSize: 13, fontWeight: '700', textAlign: 'center', paddingVertical: 4 },
   qrCard: { borderRadius: 16, backgroundColor: Brand.authPaper, borderWidth: 1.5, borderColor: Brand.line },
   qrTop: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   qrTitle: { fontSize: 26, lineHeight: 26, color: Brand.authPaperInk },

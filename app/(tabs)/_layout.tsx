@@ -10,13 +10,18 @@ export default function TabLayout() {
   if (!user || user.role !== 'pelanggan') return <Redirect href="/(auth)/welcome" />;
 
   return (
-    <Tabs tabBar={(props) => <FloatingTabBar {...(props as unknown as FloatingTabBarProps)} />} screenOptions={{ headerShown: false }}>
+    <Tabs
+      backBehavior="history"
+      tabBar={(props) => <FloatingTabBar {...(props as unknown as FloatingTabBarProps)} />}
+      screenOptions={{ headerShown: false }}>
       <Tabs.Screen name="index" options={{ title: 'Beranda' }} />
       <Tabs.Screen name="explore" options={{ title: 'Jelajah' }} />
       <Tabs.Screen name="orders" options={{ title: 'Pesanan' }} />
       {/* Wishlist tidak tampil di bar; dibuka lewat tombol hati di halaman Jelajahi. */}
       <Tabs.Screen name="wishlist" options={{ title: 'Wishlist' }} />
       <Tabs.Screen name="profile" options={{ title: 'Profil' }} />
+      {/* Jelajah = halaman Semua Kategori. Hasil pencarian lengkap ada di 'cari' (tidak ada di bar karena bar kustom hanya menampilkan 4 tab; dibuka lewat kolom cari). */}
+      <Tabs.Screen name="cari" options={{ title: 'Cari' }} />
     </Tabs>
   );
 }
