@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import * as ImagePicker from 'expo-image-picker';
 import {
+  type ImageSourcePropType,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,11 +13,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
+import AvatarPicker from '@/components/profile/avatar-picker';
 import { DText, Kicker } from '@/components/ui/brand';
 import { ErrorBanner, Field, LoadingState, PrimaryButton } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
 import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useAuth } from '@/contexts/AuthContext';
+import { avatarUri, type AvatarPreset } from '@/utils/avatars';
 import { fetchProfile, updateProfile, uploadAvatar } from '@/utils/api';
 
 export default function ProfileScreen() {
@@ -30,6 +32,8 @@ export default function ProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [avatarLoading, setAvatarLoading] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pendingAvatar, setPendingAvatar] = useState<ImageSourcePropType | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -75,38 +79,19 @@ export default function ProfileScreen() {
     }
   }
 
-  async function changeAvatar() {
+  async function pickAvatar(preset: AvatarPreset) {
+    // Tampil langsung (optimistis); unggah ke server jalan di belakang.
     setError('');
+    setPendingAvatar(preset.source);
+    setPickerOpen(false);
+    setAvatarLoading(true);
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        setError('Izinkan akses galeri untuk memilih foto profil.');
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.85,
-      });
-      if (result.canceled) return;
-
-      const image = result.assets[0];
-      if (image.fileSize && image.fileSize > 5 * 1024 * 1024) {
-        setError('Ukuran foto profil maksimal 5 MB.');
-        return;
-      }
-      setAvatarLoading(true);
-      await updateUser(await uploadAvatar(
-        image.uri,
-        image.fileName ?? `avatar-${Date.now()}.jpg`,
-        image.mimeType ?? 'image/jpeg'
-      ));
+      await updateUser(await uploadAvatar(avatarUri(preset), `avatar-${preset.id}.png`, 'image/png'));
       setSuccess('Foto profil berhasil diperbarui.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Foto profil gagal diperbarui.');
     } finally {
+      setPendingAvatar(null);
       setAvatarLoading(false);
     }
   }
@@ -151,17 +136,19 @@ export default function ProfileScreen() {
           <View style={styles.heroInner}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Ganti foto profil"
+              accessibilityLabel="Pilih avatar profil"
               disabled={avatarLoading}
-              onPress={() => void changeAvatar()}
+              onPress={() => setPickerOpen(true)}
               style={styles.avatar}>
-              {user?.avatar_url ? (
+              {pendingAvatar ? (
+                <Image source={pendingAvatar} contentFit="cover" style={styles.avatarImage} />
+              ) : user?.avatar_url ? (
                 <Image source={{ uri: user.avatar_url }} contentFit="cover" style={styles.avatarImage} />
               ) : (
                 <DText style={styles.avatarInitials}>{initials}</DText>
               )}
               <View style={styles.cameraBadge}>
-                <MaterialIcons name={avatarLoading ? 'hourglass-top' : 'photo-camera'} size={14} color={Brand.ink} />
+                <MaterialIcons name={avatarLoading ? 'hourglass-top' : 'edit'} size={14} color={Brand.ink} />
               </View>
             </Pressable>
             <View style={{ flex: 1 }}>
@@ -249,6 +236,7 @@ export default function ProfileScreen() {
           )}
         </View>
       </ScrollView>
+      <AvatarPicker visible={pickerOpen} onClose={() => setPickerOpen(false)} onPick={(preset) => void pickAvatar(preset)} />
     </SafeAreaView>
   );
 }
