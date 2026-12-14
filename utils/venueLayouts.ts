@@ -267,7 +267,7 @@ const AUTO_STYLES: { fill: string; text: string; pattern: "dots" | "rows" }[] = 
 type AutoTier = { id: number; harga: number | string; nama_kelas?: string; area?: string | null };
 
 /** Peran kategori di denah otomatis. */
-type Role = "front" | "floor" | "side" | "back";
+export type Role = "front" | "floor" | "side" | "back";
 
 const ROLE_WORDS: [Role, string[]][] = [
   ["side", ["sayap", "wing", "tribune", "tribun", "cat 1", "cat1"]],
@@ -278,7 +278,7 @@ const ROLE_WORDS: [Role, string[]][] = [
 const AREA_ROLE: Record<string, Role> = { pit: "front", lounge: "front", festival: "floor", sayap: "side", balkon: "back" };
 const ROLE_RANK: Record<Role, number> = { front: 0, floor: 1, side: 1, back: 2 };
 
-function roleOf(t: AutoTier): Role {
+export function roleOf(t: AutoTier): Role {
   if (t.area && AREA_ROLE[t.area]) return AREA_ROLE[t.area];
   const n = (t.nama_kelas ?? "").toLowerCase();
   for (const [role, words] of ROLE_WORDS) if (words.some((w) => n.includes(w))) return role;

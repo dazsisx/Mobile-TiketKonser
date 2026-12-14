@@ -4,6 +4,7 @@ const TOKEN_KEY = 'drstar_token';
 const USER_KEY = 'drstar_user';
 const RESET_EMAIL_KEY = 'drstar_reset_email';
 const RESET_TOKEN_KEY = 'drstar_reset_token';
+const ONBOARDING_KEY = 'drstar_onboarding_seen';
 
 export type StoredUser = {
   id: number;
@@ -92,4 +93,21 @@ export async function getResetToken() {
 
 export async function clearPasswordReset() {
   await Promise.all([removeValue(RESET_EMAIL_KEY), removeValue(RESET_TOKEN_KEY)]);
+}
+
+/** Onboarding hanya tampil sekali per perangkat; bendera ini sengaja tidak ikut terhapus saat logout. */
+export async function hasSeenOnboarding() {
+  try {
+    return (await getValue(ONBOARDING_KEY)) === '1';
+  } catch {
+    return true; // bila penyimpanan gagal dibaca, jangan menahan pengguna di onboarding
+  }
+}
+
+export async function markOnboardingSeen() {
+  try {
+    await setValue(ONBOARDING_KEY, '1');
+  } catch {
+    /* gagal menyimpan: onboarding mungkin tampil lagi di peluncuran berikutnya, tidak fatal */
+  }
 }

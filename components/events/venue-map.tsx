@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Brand } from '@/constants/theme';
 import { formatRupiah, type TicketCategory } from '@/utils/api';
 import { sisaOf } from '@/utils/format';
-import { AUTO_KEY, buildAutoLayout, type RectDef, type VenueLayout, type ZoneDef } from '@/utils/venueLayouts';
+import type { RectDef, VenueLayout, ZoneDef } from '@/utils/venueLayouts';
+import { GROUPS, mapTiersToZones } from '@/utils/venueMapping';
 
 /**
  * Denah zona, diport dari components/ui/VenueMap.tsx di website (logika pemetaan
@@ -13,15 +14,6 @@ import { AUTO_KEY, buildAutoLayout, type RectDef, type VenueLayout, type ZoneDef
  * disembunyikan seperti tampilan layar kecil di website; datanya ada di daftar kelas.
  */
 type Selection = { id: number; qty: number } | null;
-type Pattern_ = 'dots' | 'rows';
-
-const GROUPS: { key: string; title: string; match: string[]; fill: string; text: string; pattern: Pattern_ }[] = [
-  { key: 'lounge', title: 'LOUNGE', match: ['lounge', 'platinum'], fill: '#8B5CF6', text: '#FFFFFF', pattern: 'rows' },
-  { key: 'pit', title: 'FRONT PIT', match: ['pit', 'vip', 'diamond', 'front'], fill: '#E0475B', text: '#FFFFFF', pattern: 'dots' },
-  { key: 'balkon', title: 'BALKON', match: ['balkon', 'balcony', 'upper', 'cat 2', 'cat2'], fill: '#4F6FB5', text: '#FFFFFF', pattern: 'rows' },
-  { key: 'sayap', title: 'TRIBUNE', match: ['sayap', 'wing', 'tribune', 'tribun', 'cat 1', 'cat1'], fill: '#F59E0B', text: '#3B2A00', pattern: 'rows' },
-  { key: 'festival', title: 'FESTIVAL', match: ['festival', 'general', 'reguler', 'regular', 'umum', 'standing'], fill: '#0F766E', text: '#FFFFFF', pattern: 'dots' },
-];
 
 const INK = Brand.ink;
 const MUTED = Brand.gray;
@@ -39,6 +31,39 @@ function Block({ r }: { r: RectDef }) {
   );
 }
 
+export function OffMapChips({
+  offMap,
+  selected,
+  saleOpen,
+  onSelect,
+}: {
+  offMap: TicketCategory[];
+  selected: Selection;
+  saleOpen: boolean;
+  onSelect: (tier: TicketCategory) => void;
+}) {
+  if (offMap.length === 0) return null;
+  return (
+    <View style={styles.off}>
+      <Text style={styles.offLabel}>Kategori lain:</Text>
+      {offMap.map((t) => {
+        const ok = saleOpen && sisaOf(t) > 0;
+        const active = selected?.id === t.id;
+        return (
+          <Pressable
+            key={t.id}
+            accessibilityRole="button"
+            disabled={!ok}
+            onPress={() => onSelect(t)}
+            style={[styles.chip, active && styles.chipActive, !ok && { opacity: 0.5 }]}>
+            <Text style={[styles.chipText, active && { color: Brand.teal }]}>{t.nama_kelas} · {formatRupiah(t.harga)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function VenueMap({
   layout: layoutProp,
   tiers,
@@ -53,48 +78,9 @@ export default function VenueMap({
   saleOpen?: boolean;
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const isAuto = layoutProp.key === AUTO_KEY;
-  const layout = isAuto ? buildAutoLayout(tiers.map((t) => ({ ...t, area: t.area }))) : layoutProp;
+  // Pemetaan kategori -> zona dipakai bersama denah 3D (utils/venueMapping.ts)
+  const { layout, zoneTier, offMap } = mapTiersToZones(layoutProp, tiers);
   const styleOf = (zone: ZoneDef) => zone.style ?? GROUPS.find((g) => g.key === zone.group)!;
-
-  const zoneTier = new Map<string, TicketCategory>();
-  const used = new Set<number>();
-  const freeZone = (group?: string) => layout.zones.find((z) => !zoneTier.has(z.id) && (!group || z.group === group));
-  const place = (t: TicketCategory, group?: string) => {
-    const z = freeZone(group);
-    if (!z) return false;
-    zoneTier.set(z.id, t);
-    used.add(t.id);
-    return true;
-  };
-
-  if (isAuto) {
-    for (const z of layout.zones) {
-      const t = tiers.find((x) => x.id === z.tierId);
-      if (t) { zoneTier.set(z.id, t); used.add(t.id); }
-    }
-  }
-  for (const t of tiers) if (!isAuto && t.area) place(t, t.area);
-  for (const t of tiers) {
-    if (isAuto || used.has(t.id)) continue;
-    const name = t.nama_kelas.toLowerCase();
-    const g = GROUPS.find((x) => x.match.some((m) => name.includes(m)));
-    if (g) place(t, g.key);
-  }
-  for (const t of tiers) {
-    if (isAuto || used.has(t.id)) continue;
-    let done = false;
-    for (const key of layout.fallbackOrder) {
-      if (place(t, key)) { done = true; break; }
-    }
-    if (!done) place(t);
-  }
-  for (const z of layout.zones) {
-    if (zoneTier.has(z.id)) continue;
-    const twin = layout.zones.find((o) => o.group === z.group && zoneTier.has(o.id));
-    if (twin) zoneTier.set(z.id, zoneTier.get(twin.id)!);
-  }
-  const offMap = tiers.filter((t) => !used.has(t.id));
 
   return (
     <View>
@@ -172,25 +158,7 @@ export default function VenueMap({
         })}
       </Svg>
 
-      {offMap.length > 0 ? (
-        <View style={styles.off}>
-          <Text style={styles.offLabel}>Kategori lain:</Text>
-          {offMap.map((t) => {
-            const ok = saleOpen && sisaOf(t) > 0;
-            const active = selected?.id === t.id;
-            return (
-              <Pressable
-                key={t.id}
-                accessibilityRole="button"
-                disabled={!ok}
-                onPress={() => onSelect(t)}
-                style={[styles.chip, active && styles.chipActive, !ok && { opacity: 0.5 }]}>
-                <Text style={[styles.chipText, active && { color: Brand.teal }]}>{t.nama_kelas} · {formatRupiah(t.harga)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
+      <OffMapChips offMap={offMap} selected={selected} saleOpen={saleOpen} onSelect={onSelect} />
     </View>
   );
 }

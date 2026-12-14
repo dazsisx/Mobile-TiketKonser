@@ -60,7 +60,7 @@ function RootNavigator() {
 
     const inAuth = segments[0] === '(auth)';
     const authEntry = inAuth && ['welcome', 'login', 'register'].includes((segments as string[])[1] ?? '');
-    const isPublicRoute = inAuth || segments[0] === 'legal';
+    const isPublicRoute = inAuth || segments[0] === 'legal' || segments[0] === 'onboarding';
 
     if (!user && !isPublicRoute) {
       router.replace('/(auth)/welcome');
@@ -82,6 +82,7 @@ function RootNavigator() {
           contentStyle: { backgroundColor: '#FFFBF5' },
         }}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="onboarding" />
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="events/[id]" />

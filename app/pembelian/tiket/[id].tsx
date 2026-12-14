@@ -10,7 +10,7 @@ import { BrandButton, DText, EmptyState, Skeleton } from '@/components/ui/brand'
 import { ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
 import { fetchEventById, formatRupiah, type EventItem, type TicketCategory } from '@/utils/api';
-import VenueMap from '@/components/events/venue-map';
+import VenueExplorer from '@/components/events/venue-explorer';
 import { sisaOf } from '@/utils/format';
 import { resolveLayout } from '@/utils/venueLayouts';
 
@@ -142,7 +142,7 @@ export default function TicketSelectionScreen() {
               ) : (
                 <View style={{ gap: 10 }}>
                   <View style={styles.mapCard}>
-                    <VenueMap layout={resolveLayout(event)} tiers={tiers} selected={selected} saleOpen={saleOpen} onSelect={add} />
+                    <VenueExplorer layout={resolveLayout(event)} tiers={tiers} selected={selected} saleOpen={saleOpen} title={event.nama_event} onSelect={add} />
                   </View>
                   <Text style={styles.listLabel}>KELAS TIKET</Text>
                   {sortedTiers.map((tier) => {
