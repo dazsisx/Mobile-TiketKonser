@@ -5,7 +5,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import PurchaseHeader from '@/components/pembelian/purchase-header';
-import { BrandButton, DText, EmptyState, SectionTitle, Skeleton } from '@/components/ui/brand';
+import PurchaseDock, { DOCK_SPACE } from '@/components/pembelian/purchase-dock';
+import { BrandButton, DText, EmptyState, Skeleton } from '@/components/ui/brand';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
 import { fetchEventById, formatRupiah, type EventItem, type TicketCategory } from '@/utils/api';
@@ -101,15 +102,16 @@ export default function TicketSelectionScreen() {
 
   return (
     <View style={styles.page}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130 + insets.bottom }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: DOCK_SPACE + insets.bottom }}>
         <PurchaseHeader event={event} step={1} onBack={goBack} />
 
         <View style={styles.body}>
           {loading ? (
-            <View style={{ gap: 14 }}>
-              <Skeleton height={32} style={{ width: '50%' }} />
-              <Skeleton height={96} />
-              <Skeleton height={96} />
+            <View style={{ gap: 12 }}>
+              <Skeleton height={26} style={{ width: '45%' }} />
+              <Skeleton height={150} />
+              <Skeleton height={72} />
+              <Skeleton height={72} />
             </View>
           ) : error || !event ? (
             <View style={{ gap: 14 }}>
@@ -125,26 +127,24 @@ export default function TicketSelectionScreen() {
                 </View>
               ) : null}
 
-              <SectionTitle
-                title="Pilih zona"
-                hint={`Pilih satu kelas tiket per pesanan, maksimal ${MAX_TICKETS_PER_ORDER} tiket.`}
-              />
-              <View style={styles.refreshRow}>
-                <Text style={styles.updated}>Pembaruan {lastUpdated}</Text>
-                <Pressable accessibilityRole="button" disabled={refreshing} onPress={() => void load()} style={styles.refresh} hitSlop={8}>
-                  <Text style={styles.refreshText}>{refreshing ? 'Memperbarui…' : 'Perbarui'}</Text>
-                  <MaterialIcons name="refresh" size={16} color={Brand.teal} />
+              <View style={styles.headRow}>
+                <View style={{ flex: 1 }}>
+                  <DText style={styles.heading}>Pilih zona</DText>
+                  <Text style={styles.hint}>{`Satu kelas per pesanan, maks. ${MAX_TICKETS_PER_ORDER} tiket · ${lastUpdated}`}</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Perbarui stok tiket" disabled={refreshing} onPress={() => void load()} style={[styles.refresh, refreshing && { opacity: 0.5 }]} hitSlop={6}>
+                  <MaterialIcons name="refresh" size={20} color={Brand.teal} />
                 </Pressable>
               </View>
 
               {tiers.length === 0 ? (
                 <EmptyState icon="confirmation-number" title="Belum ada tiket" text="Belum ada kategori tiket untuk event ini." />
               ) : (
-                <View style={{ marginTop: 6, gap: 12 }}>
+                <View style={{ gap: 10 }}>
                   <View style={styles.mapCard}>
                     <VenueMap layout={resolveLayout(event)} tiers={tiers} selected={selected} saleOpen={saleOpen} onSelect={add} />
                   </View>
-                  <DText style={styles.listTitle}>Daftar kelas</DText>
+                  <Text style={styles.listLabel}>KELAS TIKET</Text>
                   {sortedTiers.map((tier) => {
                     const sisa = sisaOf(tier);
                     const habis = sisa === 0;
@@ -152,25 +152,28 @@ export default function TicketSelectionScreen() {
                     const tipis = !habis && persen <= 15;
                     const isSelected = selected?.id === tier.id;
                     return (
-                      <View key={tier.id} style={[styles.tier, isSelected && styles.tierSelected, habis && { opacity: 0.55 }]}>
+                      <View key={tier.id} style={[styles.tier, isSelected && styles.tierSelected, habis && { opacity: 0.5 }]}>
                         <Pressable
-                          accessibilityRole="button"
+                          accessibilityRole="radio"
                           accessibilityState={{ selected: isSelected, disabled: habis || !saleOpen }}
                           disabled={habis || !saleOpen}
-                          onPress={() => add(tier)}
+                          onPress={() => (isSelected ? undefined : add(tier))}
                           style={styles.tierBtn}>
-                          <View style={styles.tierTop}>
-                            <Text style={styles.tierName}>{tier.nama_kelas}</Text>
-                            <DText style={styles.tierPrice}>{habis ? 'Habis' : formatRupiah(tier.harga)}</DText>
+                          <View style={[styles.radio, isSelected && styles.radioOn]}>
+                            {isSelected ? <MaterialIcons name="check" size={14} color={Brand.ink} /> : null}
                           </View>
-                          <View style={styles.tierBar}>
-                            <View style={styles.track}>
-                              <View style={[styles.fill, { width: `${persen}%`, backgroundColor: tipis ? '#DC2626' : Brand.teal }]} />
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text numberOfLines={1} style={styles.tierName}>{tier.nama_kelas}</Text>
+                            <View style={styles.tierBar}>
+                              <View style={styles.track}>
+                                <View style={[styles.fill, { width: `${persen}%`, backgroundColor: tipis ? '#DC2626' : Brand.teal }]} />
+                              </View>
+                              <Text style={[styles.left, tipis && { color: '#B91C1C', fontWeight: '700' }]}>
+                                {habis ? 'Habis' : tipis ? `Tinggal ${sisa}` : `${sisa.toLocaleString('id-ID')} sisa`}
+                              </Text>
                             </View>
-                            <Text style={[styles.left, tipis && { color: '#B91C1C', fontWeight: '700' }]}>
-                              {habis ? 'Habis terjual' : tipis ? `Tinggal ${sisa}` : `${sisa.toLocaleString('id-ID')} tersisa`}
-                            </Text>
                           </View>
+                          <DText style={styles.tierPrice}>{habis ? 'Habis' : formatRupiah(tier.harga)}</DText>
                         </Pressable>
                         {isSelected && selected ? (
                           <View style={styles.stepper}>
@@ -200,48 +203,39 @@ export default function TicketSelectionScreen() {
         </View>
       </ScrollView>
 
-      {/* bar total tetap di bawah */}
-      <View style={[styles.dock, { paddingBottom: 12 + insets.bottom }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.dockLbl}>{`TOTAL ${totalTickets} TIKET`}</Text>
-          <DText style={styles.dockAmt}>{formatRupiah(totalPrice)}</DText>
-        </View>
-        <View style={{ minWidth: 160 }}>
-          <BrandButton label="Lanjutkan" icon="arrow-forward" disabled={!canContinue} onPress={next} />
-        </View>
-      </View>
+      <PurchaseDock label={totalTickets ? `TOTAL ${totalTickets} TIKET` : 'BELUM ADA TIKET'} amount={formatRupiah(totalPrice)}>
+        <BrandButton label="Lanjutkan" icon="arrow-forward" disabled={!canContinue} onPress={next} />
+      </PurchaseDock>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Brand.paper },
-  body: { paddingHorizontal: 16, paddingTop: 28, gap: 6 },
-  mapCard: { padding: 10, borderRadius: 16, borderWidth: 1.5, borderColor: Brand.line, backgroundColor: '#FFFFFF' },
-  listTitle: { marginTop: 18, fontSize: 28, lineHeight: 28 },
-  notice: { flexDirection: 'row', gap: 10, padding: 13, marginBottom: 18, borderRadius: 13, backgroundColor: '#FFFBEB', borderWidth: 1.5, borderColor: '#FDE68A' },
-  noticeText: { flex: 1, color: Brand.goldDark, fontSize: 13.5, lineHeight: 19, fontWeight: '600' },
-  refreshRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, marginBottom: 6 },
-  updated: { color: Brand.grayLight, fontSize: 12.5 },
-  refresh: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36 },
-  refreshText: { color: Brand.teal, fontSize: 13, fontWeight: '700' },
+  body: { paddingHorizontal: 16, paddingTop: 18 },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  heading: { fontSize: 24, lineHeight: 25 },
+  hint: { marginTop: 3, color: Brand.gray, fontSize: 12.5 },
+  refresh: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: Brand.line, backgroundColor: '#FFFFFF' },
+  mapCard: { padding: 6, borderRadius: 16, borderWidth: 1.5, borderColor: Brand.line, backgroundColor: '#FFFFFF' },
+  listLabel: { marginTop: 8, color: Brand.gray, fontSize: 11, fontWeight: '700', letterSpacing: 1.6 },
+  notice: { flexDirection: 'row', gap: 10, padding: 12, marginBottom: 14, borderRadius: 13, backgroundColor: '#FFFBEB', borderWidth: 1.5, borderColor: '#FDE68A' },
+  noticeText: { flex: 1, color: Brand.goldDark, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   tier: { borderRadius: 14, borderWidth: 1.5, borderColor: Brand.line, backgroundColor: '#FFFFFF', overflow: 'hidden' },
   tierSelected: { borderColor: Brand.ink, borderWidth: 2 },
-  tierBtn: { padding: 15, minHeight: 74 },
-  tierTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
-  tierName: { flex: 1, color: Brand.ink, fontSize: 16, fontWeight: '700' },
-  tierPrice: { fontSize: 26, lineHeight: 26 },
-  tierBar: { marginTop: 11, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  track: { flex: 1, height: 5, borderRadius: 5, backgroundColor: 'rgba(31,41,55,0.1)', overflow: 'hidden' },
-  fill: { height: 5, borderRadius: 5 },
-  left: { color: Brand.gray, fontSize: 12 },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 15, paddingVertical: 11, borderTopWidth: 1.5, borderTopColor: Brand.line, borderStyle: 'dashed', backgroundColor: Brand.paper },
-  stepperLabel: { color: Brand.ink, fontSize: 14, fontWeight: '600' },
-  qty: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  qtyBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: Brand.line, backgroundColor: '#FFFFFF' },
+  tierBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 64 },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: Brand.grayLight, alignItems: 'center', justifyContent: 'center' },
+  radioOn: { backgroundColor: Brand.gold, borderColor: Brand.gold },
+  tierName: { color: Brand.ink, fontSize: 15, fontWeight: '700' },
+  tierPrice: { fontSize: 20, lineHeight: 22 },
+  tierBar: { marginTop: 7, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  track: { flex: 1, maxWidth: 110, height: 4, borderRadius: 4, backgroundColor: 'rgba(31,41,55,0.1)', overflow: 'hidden' },
+  fill: { height: 4, borderRadius: 4 },
+  left: { color: Brand.gray, fontSize: 11.5 },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 9, borderTopWidth: 1.5, borderTopColor: Brand.line, borderStyle: 'dashed', backgroundColor: Brand.paper },
+  stepperLabel: { color: Brand.ink, fontSize: 13.5, fontWeight: '600' },
+  qty: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  qtyBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: Brand.line, backgroundColor: '#FFFFFF' },
   qtyPlus: { backgroundColor: Brand.gold, borderColor: Brand.gold },
-  qtyNum: { minWidth: 26, textAlign: 'center', fontSize: 30, lineHeight: 30 },
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingTop: 12, backgroundColor: Brand.ink, elevation: 16, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: -6 } },
-  dockLbl: { color: 'rgba(255,255,255,0.65)', fontSize: 10.5, fontWeight: '700', letterSpacing: 1.5 },
-  dockAmt: { color: '#FFFFFF', fontSize: 28, lineHeight: 28 },
+  qtyNum: { minWidth: 24, textAlign: 'center', fontSize: 26, lineHeight: 28 },
 });

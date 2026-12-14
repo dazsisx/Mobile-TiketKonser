@@ -78,3 +78,17 @@ Uji manual end to end dengan backend; bila diinginkan, BE dapat mengirim `dibata
 ## Pembaruan: tab bar menutupi konten, tab Jelajah
 - `hooks/use-tab-bar-space.ts` + `TAB_BAR_FOOTPRINT` (floating-tab-bar): padding bawah layar tab = inset bawah + tinggi tab bar + 24, dipakai di Beranda, Jelajah, Pesanan, Wishlist, dan Profil, sehingga tombol Keluar dan konten terbawah tidak tertutup.
 - Tab "Jelajah" kini membuka halaman Semua Kategori (`/kategori/semua`). Hasil pencarian/filter lengkap (`explore`) tetap dibuka lewat kolom cari di bar, genre di Beranda, dan tombol "Lihat semua".
+
+## Pembaruan: redesain Beranda (pola aplikasi mobile)
+Beranda (`app/(tabs)/index.tsx`) disusun ulang agar konten event terlihat tanpa banyak scroll. Urutan: header (logo, wishlist, avatar, sapaan satu baris, kolom cari pill) -> chip kategori -> carousel promo -> Event Teratas (rail, bernomor) -> Event Terbaru (daftar vertikal) -> Minggu Ini (acara aktif 7 hari ke depan) -> Cari per Kota -> Untuk Kamu (rail).
+- Kolom cari mengirim `?q=` ke `/(tabs)/cari`; chip kategori membuka `/kategori/[slug]`; chip kota membuka `/kategori/semua?kota=<slug>`.
+- Tombol hati di kartu memakai hook baru `hooks/use-wishlist.ts` (`GET /wishlist/ids`, `POST /wishlist`, `DELETE /wishlist/:id`), sama dengan perilaku di Jelajah.
+- Baru: `components/home/` (`home-header`, `category-chips`, `section-header`, `event-tiles` [RailCard, ListRow], `city-chips`). Diubah: `components/events/home-banner.tsx` (kini carousel kartu pendek dengan titik indikator; prop baru `contentWidth`).
+- `PosterCard`, `SectionTitle`, `Ribbon` tidak diubah (masih dipakai layar lain). Logika data (fetch, urutan Teratas/Terbaru, refresh, error) tetap.
+- Diperiksa: tsc dan lint tanpa error/peringatan pada file baru; tampilan diperiksa pada build web dengan data contoh (lebar 360 dan 390). Belum diuji di perangkat/emulator dan backend nyata.
+
+## Pembaruan: Jelajah (desain asli, disesuaikan untuk ponsel) dan tab bar tanpa search
+- `components/ui/floating-tab-bar.tsx`: tombol dan kolom cari dihapus; bar hanya 4 tab (Beranda, Jelajah, Pesanan, Profil) dan disembunyikan selagi keyboard terbuka.
+- `app/(tabs)/explore.tsx` tetap memakai desain asli (latar bertema per kategori, hero, kartu tiket, transisi tirai) dengan penyesuaian ponsel: tab kategori jadi satu baris ringkas (nama + jumlah) dan menempel di atas saat menggulir; hero lebih kecil (tanpa paragraf blurb, statistik lebih kecil); dua baris pill urutan diganti tombol "Urutkan" yang membuka bottom sheet; kartu acara lebih kompak; tombol hati wishlist di poster (`hooks/use-wishlist.ts`).
+- Beranda membuka Jelajah lewat `router.navigate('/(tabs)/explore', { slug, kota, q, ts })`: chip kategori (`slug`), chip kota (`kota`), kolom cari (`q`), dan "Lihat semua". `ts` memaksa Jelajah mengganti filter lama; pindah kategori dari Beranda memutar tirai.
+- Tidak lagi dipakai (file dibiarkan): `app/(tabs)/cari.tsx` (hasil cari kini di Jelajah) dan rute `kategori/[slug]` lama.

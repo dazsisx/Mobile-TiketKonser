@@ -1,11 +1,12 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import PurchaseHeader from '@/components/pembelian/purchase-header';
-import { BrandButton, DText, EmptyState, Perforation, SectionTitle, Skeleton } from '@/components/ui/brand';
+import PurchaseDock, { DOCK_SPACE } from '@/components/pembelian/purchase-dock';
+import { BrandButton, DText, EmptyState, Perforation, Skeleton } from '@/components/ui/brand';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
@@ -13,20 +14,6 @@ import { createOrder, fetchEventById, formatRupiah, type EventItem } from '@/uti
 import { sisaOf } from '@/utils/format';
 
 const MAX_TICKETS_PER_ORDER = 5;
-type IconName = ComponentProps<typeof MaterialIcons>['name'];
-
-function Card({ title, icon, action, children }: { title: string; icon: IconName; action?: ReactNode; children: ReactNode }) {
-  return (
-    <View style={styles.card}>
-      <View style={styles.cardHead}>
-        <View style={styles.cardIcon}><MaterialIcons name={icon} size={16} color={Brand.gold} /></View>
-        <DText style={styles.cardTitle}>{title}</DText>
-        {action}
-      </View>
-      <View style={styles.cardBody}>{children}</View>
-    </View>
-  );
-}
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (value: boolean) => void; children: ReactNode }) {
   return (
@@ -127,7 +114,7 @@ export default function CheckoutScreen() {
 
   return (
     <View style={styles.page}>
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 130 + insets.bottom }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: DOCK_SPACE + insets.bottom }}>
         <PurchaseHeader event={event} step={2} onBack={goBack} />
 
         <View style={styles.body}>
@@ -144,7 +131,10 @@ export default function CheckoutScreen() {
                   <Text style={styles.lineName}>{tier.nama_kelas}</Text>
                   <Text style={styles.lineSub}>{jumlah} × {formatRupiah(harga)}</Text>
                 </View>
-                <DText style={styles.lineAmt}>{formatRupiah(total)}</DText>
+                <Pressable accessibilityRole="button" onPress={goBack} hitSlop={10} style={styles.edit}>
+                  <MaterialIcons name="edit" size={14} color={Brand.teal} />
+                  <Text style={styles.cardLink}>Ubah</Text>
+                </Pressable>
               </View>
               <View style={styles.total}>
                 <Text style={styles.totalLbl}>{`TOTAL ${jumlah} TIKET`}</Text>
@@ -158,109 +148,68 @@ export default function CheckoutScreen() {
             </View>
           </View>
 
-          <View style={{ marginTop: 34 }}>
-            <SectionTitle title="Detail pesanan" hint="Periksa kembali pesananmu sebelum lanjut ke pembayaran." />
+          <Text style={styles.label}>PEMESAN</Text>
+          <View style={styles.buyerCard}>
+            <View style={styles.avatar}><DText style={{ color: Brand.gold, fontSize: 17 }}>{initials}</DText></View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={styles.buyerName}>{user?.nama}</Text>
+              <Text numberOfLines={1} style={styles.buyerMail}>{user?.email}</Text>
+            </View>
+            <MaterialIcons name="verified-user" size={20} color={Brand.teal} />
           </View>
 
-          <View style={{ marginTop: 20, gap: 16 }}>
-            <Card title="Data pembeli" icon="person">
-              <View style={styles.buyer}>
-                <View style={styles.avatar}><DText style={{ color: Brand.gold, fontSize: 22 }}>{initials}</DText></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.buyerName}>{user?.nama}</Text>
-                  <Text style={styles.buyerMail}>{user?.email}</Text>
-                  <Text style={styles.buyerNote}>Pesanan dicatat atas akun yang sedang login.</Text>
-                </View>
-              </View>
-            </Card>
+          <View style={styles.payInfoBox}>
+            <MaterialIcons name="info-outline" size={18} color={Brand.teal} style={{ marginTop: 1 }} />
+            <Text style={styles.payInfo}>
+              Metode pembayaran (QRIS, e-wallet, virtual account, kartu) dipilih di langkah berikutnya. E-ticket terbit otomatis setelah pembayaran terkonfirmasi.
+            </Text>
+          </View>
 
-            <Card
-              title="Tiket dipilih"
-              icon="confirmation-number"
-              action={<Pressable onPress={goBack} hitSlop={10}><Text style={styles.cardLink}>Ubah</Text></Pressable>}>
-              <View style={styles.chosen}>
-                <View style={styles.chosenBar} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.lineName}>{tier.nama_kelas}</Text>
-                  <Text style={styles.lineSub}>{formatRupiah(harga)} × {jumlah} tiket · sisa {sisa.toLocaleString('id-ID')}</Text>
-                </View>
-                <DText style={styles.lineAmt}>{formatRupiah(total)}</DText>
-              </View>
-            </Card>
-
-            <Card title="Cara pembayaran" icon="verified-user">
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <MaterialIcons name="info-outline" size={18} color={Brand.teal} style={{ marginTop: 2 }} />
-                <Text style={styles.payInfo}>
-                  Setelah menekan <Text style={{ fontWeight: '800', color: Brand.ink }}>Buat Pesanan</Text>, pilih metode pembayaran
-                  (QRIS, e-wallet, virtual account, atau kartu) di halaman berikutnya. E-ticket (QR) terbit otomatis setelah
-                  pembayaran berhasil dikonfirmasi.
-                </Text>
-              </View>
-            </Card>
-
-            <Card title="Persetujuan" icon="check">
-              <View style={{ gap: 10 }}>
-                <Check checked={agreeTerms} onChange={setAgreeTerms}>
-                  Saya setuju dengan <Link href="/legal/terms" style={styles.link}>Syarat & Ketentuan</Link> yang berlaku di Lok-in.
-                </Check>
-                <Check checked={agreePrivacy} onChange={setAgreePrivacy}>
-                  Saya menyetujui <Link href="/legal/privacy" style={styles.link}>Kebijakan Privasi & Pemrosesan Data</Link> Lok-in.
-                </Check>
-              </View>
-            </Card>
+          <Text style={styles.label}>PERSETUJUAN</Text>
+          <View style={{ gap: 8 }}>
+            <Check checked={agreeTerms} onChange={setAgreeTerms}>
+              Saya setuju dengan <Link href="/legal/terms" style={styles.link}>Syarat & Ketentuan</Link> Lok-in.
+            </Check>
+            <Check checked={agreePrivacy} onChange={setAgreePrivacy}>
+              Saya menyetujui <Link href="/legal/privacy" style={styles.link}>Kebijakan Privasi</Link> Lok-in.
+            </Check>
           </View>
           {submitError ? <View style={{ marginTop: 16 }}><ErrorBanner message={submitError} /></View> : null}
         </View>
       </ScrollView>
 
-      <View style={[styles.dock, { paddingBottom: 12 + insets.bottom }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.dockLbl}>{`TOTAL ${jumlah} TIKET`}</Text>
-          <DText style={styles.dockAmt}>{formatRupiah(total)}</DText>
-        </View>
-        <View style={{ minWidth: 170 }}>
-          <BrandButton label={submitting ? 'Memproses...' : 'Buat Pesanan'} icon="arrow-forward" loading={submitting} disabled={!canPay} onPress={() => void pay()} />
-        </View>
-      </View>
+      <PurchaseDock label={`TOTAL ${jumlah} TIKET`} amount={formatRupiah(total)}>
+        <BrandButton label={submitting ? 'Memproses...' : 'Buat Pesanan'} icon="arrow-forward" loading={submitting} disabled={!canPay} onPress={() => void pay()} />
+      </PurchaseDock>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Brand.paper },
-  body: { paddingHorizontal: 16, paddingTop: 24 },
+  body: { paddingHorizontal: 16, paddingTop: 18 },
   summary: { borderRadius: 16, backgroundColor: Brand.authPaper, borderWidth: 1.5, borderColor: Brand.line, overflow: 'visible' },
-  sumTop: { padding: 18, paddingBottom: 16 },
-  sumLabel: { color: Brand.authPaperMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1.8 },
-  sumEvent: { marginTop: 6, fontSize: 30, lineHeight: 29, color: Brand.authPaperInk },
-  sumBottom: { padding: 18, paddingTop: 16 },
+  sumTop: { padding: 16, paddingBottom: 14 },
+  sumLabel: { color: Brand.authPaperMuted, fontSize: 10.5, fontWeight: '700', letterSpacing: 1.6 },
+  sumEvent: { marginTop: 5, fontSize: 21, lineHeight: 22, color: Brand.authPaperInk },
+  sumBottom: { padding: 16, paddingTop: 14 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  lineName: { color: Brand.ink, fontSize: 15.5, fontWeight: '700' },
-  lineSub: { marginTop: 3, color: Brand.gray, fontSize: 12.5 },
-  lineAmt: { fontSize: 24, lineHeight: 24 },
-  total: { marginTop: 14, paddingTop: 14, borderTopWidth: 1.5, borderTopColor: Brand.authPaperLine, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  totalLbl: { color: Brand.authPaperMuted, fontSize: 11.5, fontWeight: '700', letterSpacing: 1.4 },
-  totalAmt: { fontSize: 34, lineHeight: 34 },
-  card: { borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line, overflow: 'hidden' },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1.5, borderBottomColor: Brand.line },
-  cardIcon: { width: 28, height: 28, borderRadius: 7, backgroundColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { flex: 1, fontSize: 24, lineHeight: 26 },
-  cardLink: { color: Brand.teal, fontSize: 13.5, fontWeight: '700', textDecorationLine: 'underline' },
-  cardBody: { padding: 16 },
-  buyer: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
-  buyerName: { color: Brand.ink, fontSize: 16, fontWeight: '700' },
-  buyerMail: { marginTop: 2, color: Brand.gray, fontSize: 13.5 },
-  buyerNote: { marginTop: 5, color: Brand.grayLight, fontSize: 12 },
-  chosen: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  chosenBar: { width: 4, alignSelf: 'stretch', borderRadius: 4, backgroundColor: Brand.gold },
-  payInfo: { flex: 1, color: '#4B5563', fontSize: 13.5, lineHeight: 21 },
-  agree: { flexDirection: 'row', gap: 12, padding: 12, borderRadius: 12, borderWidth: 1.5, borderColor: Brand.line, minHeight: 56, alignItems: 'flex-start' },
-  box: { width: 22, height: 22, marginTop: 1, borderRadius: 6, borderWidth: 1.5, borderColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
-  agreeText: { flex: 1, color: '#4B5563', fontSize: 13.5, lineHeight: 20 },
+  lineName: { color: Brand.ink, fontSize: 15, fontWeight: '700' },
+  lineSub: { marginTop: 2, color: Brand.gray, fontSize: 12.5 },
+  edit: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32, paddingHorizontal: 10, borderRadius: 999, backgroundColor: 'rgba(15,118,110,0.1)' },
+  cardLink: { color: Brand.teal, fontSize: 13, fontWeight: '700' },
+  total: { marginTop: 12, paddingTop: 12, borderTopWidth: 1.5, borderTopColor: Brand.authPaperLine, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  totalLbl: { color: Brand.authPaperMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1.3 },
+  totalAmt: { fontSize: 28, lineHeight: 29 },
+  label: { marginTop: 20, marginBottom: 8, color: Brand.gray, fontSize: 11, fontWeight: '700', letterSpacing: 1.6 },
+  buyerCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
+  buyerName: { color: Brand.ink, fontSize: 15, fontWeight: '700' },
+  buyerMail: { marginTop: 1, color: Brand.gray, fontSize: 12.5 },
+  payInfoBox: { flexDirection: 'row', gap: 10, marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: 'rgba(15,118,110,0.08)' },
+  payInfo: { flex: 1, color: '#4B5563', fontSize: 12.5, lineHeight: 18 },
+  agree: { flexDirection: 'row', gap: 12, padding: 12, borderRadius: 12, borderWidth: 1.5, borderColor: Brand.line, backgroundColor: '#FFFFFF', minHeight: 50, alignItems: 'flex-start' },
+  box: { width: 22, height: 22, marginTop: 0, borderRadius: 6, borderWidth: 1.5, borderColor: Brand.ink, alignItems: 'center', justifyContent: 'center' },
+  agreeText: { flex: 1, color: '#4B5563', fontSize: 13, lineHeight: 19 },
   link: { color: Brand.teal, fontWeight: '700', textDecorationLine: 'underline' },
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingTop: 12, backgroundColor: Brand.ink, elevation: 16, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: -6 } },
-  dockLbl: { color: 'rgba(255,255,255,0.65)', fontSize: 10.5, fontWeight: '700', letterSpacing: 1.5 },
-  dockAmt: { color: '#FFFFFF', fontSize: 28, lineHeight: 28 },
 });

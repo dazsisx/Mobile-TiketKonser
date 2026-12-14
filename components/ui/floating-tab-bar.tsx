@@ -1,17 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
-import {
-  Keyboard,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { useEffect, useState, type ComponentProps } from 'react';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   interpolate,
   useAnimatedStyle,
@@ -27,7 +17,7 @@ import { Brand, Display } from '@/constants/theme';
 
 type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
-// Wishlist tetap ada sebagai halaman (dibuka lewat tombol hati di Jelajahi), tapi tidak tampil di bar.
+// Wishlist dan hasil pencarian tetap ada sebagai halaman (dibuka dari Beranda), tapi tidak tampil di bar.
 const TABS: { name: string; label: string; icon: IconName }[] = [
   { name: 'index', label: 'Beranda', icon: 'home-filled' },
   { name: 'explore', label: 'Jelajah', icon: 'explore' },
@@ -35,9 +25,8 @@ const TABS: { name: string; label: string; icon: IconName }[] = [
   { name: 'profile', label: 'Profil', icon: 'person' },
 ];
 
-const BAR_HEIGHT = 62; // tinggi pill & diameter tombol search
+const BAR_HEIGHT = 62; // tinggi pill
 const PAD = 4; // jarak kapsul ke tepi pill
-const GAP = 10; // jarak pill ke tombol search
 const BOTTOM_GAP = 10;
 const BORDER = 1;
 /** Tinggi area yang ditempati tab bar di atas inset bawah (tinggi bar + jarak ke tepi). */
@@ -62,22 +51,19 @@ export type FloatingTabBarProps = {
 
 export default function FloatingTabBar({ state, emitter, navigateToTab }: FloatingTabBarProps) {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const { width } = useWindowDimensions();
 
-  const rowW = Math.min(width - 24, 480);
-  const pillW = rowW - BAR_HEIGHT - GAP;
+  const pillW = Math.min(width - 24, 440);
   const innerW = pillW - BORDER * 2 - PAD * 2;
   const count = TABS.length;
-  const activeW = Math.min(124, Math.max(100, innerW * 0.4));
+  const activeW = Math.min(136, Math.max(104, innerW * 0.36));
   const inactiveW = (innerW - activeW) / (count - 1);
   const eqW = innerW / count;
   const labelSlot = activeW - ICON - LABEL_GAP - 24;
-  const searchOpenW = rowW - BAR_HEIGHT - GAP;
 
   const currentKey = state.routes[state.index]?.key;
   const routes = TABS.map((tab) => state.routes.find((route) => route.name === tab.name));
-  // Halaman kategori adalah bagian dari Jelajah, jadi tab Jelajah tetap menyala di sana.
+  // Halaman hasil pencarian ('cari') adalah bagian dari Jelajah, jadi tab Jelajah tetap menyala di sana.
   const currentName = state.routes[state.index]?.name ?? '';
   const activeName = currentName === 'cari' ? 'explore' : currentName;
   const activeIdx = TABS.findIndex((tab) => tab.name === activeName);
@@ -90,66 +76,22 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
     has.value = withTiming(activeIdx >= 0 ? 1 : 0, { duration: 220 });
   }, [activeIdx, pos, has]);
 
-  // ---- search ----
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const s = useSharedValue(0); // 0 = tertutup, 1 = terbuka
-  const kb = useSharedValue(0);
-  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
-
-  const exploreRoute = state.routes.find((route) => route.name === 'cari');
-  const exploreQ = ((exploreRoute?.params as { q?: string } | undefined)?.q ?? '').toString();
-  const onExplore = currentKey !== undefined && currentKey === exploreRoute?.key;
-
-  // Saat bar tertutup, kolom search mengikuti filter yang aktif di halaman Jelajahi.
-  const shown = open ? query : exploreQ;
-
+  // Bar disembunyikan selagi keyboard terbuka (mis. mengetik di kolom cari), supaya tidak melayang di atas keyboard.
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const show = Keyboard.addListener(showEvent, (event) => {
-      kb.value = withTiming(event.endCoordinates.height, { duration: 220 });
-    });
-    const hide = Keyboard.addListener(hideEvent, () => {
-      kb.value = withTiming(0, { duration: 200 });
-    });
+    const show = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
     return () => {
       show.remove();
       hide.remove();
     };
-  }, [kb]);
+  }, []);
 
   function tick() {
     if (Platform.OS !== 'web') void Haptics.selectionAsync();
-  }
-
-  function openSearch() {
-    tick();
-    setQuery(exploreQ);
-    setOpen(true);
-    s.value = withSpring(1, SPRING);
-    setTimeout(() => inputRef.current?.focus(), 140);
-  }
-
-  function closeSearch() {
-    inputRef.current?.blur();
-    Keyboard.dismiss();
-    setOpen(false);
-    s.value = withSpring(0, SPRING);
-  }
-
-  function changeQuery(text: string) {
-    setQuery(text);
-    // Di halaman Jelajahi, hasil ikut berubah selagi mengetik.
-    if (onExplore) router.setParams({ q: text });
-  }
-
-  function submitQuery() {
-    const q = shown.trim();
-    if (onExplore) router.setParams({ q });
-    else router.navigate({ pathname: '/(tabs)/cari', params: { q } });
-    closeSearch();
   }
 
   function pressTab(route: RouteLike) {
@@ -161,126 +103,49 @@ export default function FloatingTabBar({ state, emitter, navigateToTab }: Floati
     emitter.emit({ type: 'tabLongPress', target: route.key });
   }
 
-  // ---- gaya animasi ----
-  const wrapStyle = useAnimatedStyle(() => ({
-    bottom: Math.max(insets.bottom, kb.value) + BOTTOM_GAP,
-  }));
-  const pillStyle = useAnimatedStyle(() => ({
-    width: interpolate(s.value, [0, 1], [pillW, BAR_HEIGHT], 'clamp'),
-  }));
-  const searchStyle = useAnimatedStyle(() => ({
-    width: interpolate(s.value, [0, 1], [BAR_HEIGHT, searchOpenW], 'clamp'),
-  }));
-  const tabsLayerStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(s.value, [0, 0.5], [1, 0], 'clamp'),
-  }));
-  const backLayerStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(s.value, [0.5, 1], [0, 1], 'clamp'),
-  }));
-  const searchIconStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(s.value, [0, 0.4], [1, 0], 'clamp'),
-  }));
-  const inputLayerStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(s.value, [0.45, 1], [0, 1], 'clamp'),
-  }));
   const capsuleStyle = useAnimatedStyle(() => ({
     opacity: has.value,
     transform: [{ translateX: has.value * pos.value * inactiveW }],
   }));
 
+  if (keyboardOpen) return null;
+
   return (
-    <Animated.View style={[styles.wrap, wrapStyle]}>
-      <View style={[styles.row, { width: rowW }]}>
-        {/* ===== Pill navigasi ===== */}
-        <Animated.View style={[styles.pill, pillStyle]}>
-          <Animated.View
-            style={[styles.tabsLayer, { width: innerW }, tabsLayerStyle, { pointerEvents: open ? 'none' : 'auto' }]}>
-            {/* kapsul emas bertakik ala sobekan tiket, meluncur ke tab aktif */}
-            <Animated.View style={[styles.capsule, { width: activeW }, capsuleStyle]}>
-              <View style={[styles.notch, { left: -4 }]} />
-              <View style={[styles.notch, { right: -4 }]} />
-            </Animated.View>
-
-            {TABS.map((tab, index) => {
-              const route = routes[index];
-              if (!route) return null;
-              return (
-                <TabItem
-                  key={tab.name}
-                  index={index}
-                  tab={tab}
-                  focused={index === activeIdx}
-                  pos={pos}
-                  has={has}
-                  activeW={activeW}
-                  inactiveW={inactiveW}
-                  eqW={eqW}
-                  labelSlot={labelSlot}
-                  onPress={() => {
-                    tick();
-                    pressTab(route);
-                  }}
-                  onLongPress={() => longPressTab(route)}
-                />
-              );
-            })}
+    <View style={[styles.wrap, { bottom: insets.bottom + BOTTOM_GAP }]}>
+      <View style={[styles.pill, { width: pillW }]}>
+        <View style={[styles.tabsLayer, { width: innerW }]}>
+          {/* kapsul emas bertakik ala sobekan tiket, meluncur ke tab aktif */}
+          <Animated.View style={[styles.capsule, { width: activeW }, capsuleStyle]}>
+            <View style={[styles.notch, { left: -4 }]} />
+            <View style={[styles.notch, { right: -4 }]} />
           </Animated.View>
 
-          {/* saat search terbuka, pill menciut menjadi tombol tutup */}
-          <Animated.View style={[styles.fill, backLayerStyle, { pointerEvents: open ? 'auto' : 'none' }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tutup pencarian"
-              onPress={closeSearch}
-              style={styles.center}>
-              <MaterialIcons name="arrow-back" size={24} color={Brand.gold} />
-            </Pressable>
-          </Animated.View>
-        </Animated.View>
-
-        {/* ===== Tombol search yang melebar menjadi kolom pencarian ===== */}
-        <Animated.View style={[styles.search, searchStyle]}>
-          <Animated.View style={[styles.fill, searchIconStyle, { pointerEvents: open ? 'none' : 'auto' }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Cari event"
-              onPress={openSearch}
-              style={styles.center}>
-              <MaterialIcons name="search" size={25} color={Brand.gold} />
-            </Pressable>
-          </Animated.View>
-
-          <Animated.View style={[styles.inputLayer, inputLayerStyle, { pointerEvents: open ? 'auto' : 'none' }]}>
-            <MaterialIcons name="search" size={21} color={Brand.gold} />
-            <TextInput
-              ref={inputRef}
-              accessibilityLabel="Cari event, artis, atau lokasi"
-              placeholder="Cari event, artis, lokasi"
-              placeholderTextColor={MUTED}
-              value={shown}
-              onChangeText={changeQuery}
-              onSubmitEditing={submitQuery}
-              returnKeyType="search"
-              autoCorrect={false}
-              style={styles.input}
-            />
-            {shown ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Hapus pencarian"
-                hitSlop={8}
+          {TABS.map((tab, index) => {
+            const route = routes[index];
+            if (!route) return null;
+            return (
+              <TabItem
+                key={tab.name}
+                index={index}
+                tab={tab}
+                focused={index === activeIdx}
+                pos={pos}
+                has={has}
+                activeW={activeW}
+                inactiveW={inactiveW}
+                eqW={eqW}
+                labelSlot={labelSlot}
                 onPress={() => {
-                  changeQuery('');
-                  inputRef.current?.focus();
+                  tick();
+                  pressTab(route);
                 }}
-                style={styles.clear}>
-                <MaterialIcons name="close" size={16} color={Brand.ink} />
-              </Pressable>
-            ) : null}
-          </Animated.View>
-        </Animated.View>
+                onLongPress={() => longPressTab(route)}
+              />
+            );
+          })}
+        </View>
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -370,7 +235,6 @@ function TabItem({
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', pointerEvents: 'box-none' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: GAP },
   pill: {
     height: BAR_HEIGHT,
     borderRadius: BAR_HEIGHT / 2,
@@ -412,41 +276,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     letterSpacing: 0.9,
     textTransform: 'uppercase',
-  },
-  fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  search: {
-    height: BAR_HEIGHT,
-    borderRadius: BAR_HEIGHT / 2,
-    backgroundColor: Brand.ink,
-    borderWidth: BORDER,
-    borderColor: GOLD_LINE,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.38,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 14,
-  },
-  inputLayer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingLeft: 18,
-    paddingRight: 12,
-  },
-  input: { flex: 1, minWidth: 0, color: Brand.paper, fontSize: 15, paddingVertical: 0, outlineStyle: 'none' } as never,
-  clear: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: Brand.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
