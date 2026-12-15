@@ -12,6 +12,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { createCrowd, planCrowd, seatCount, type CrowdHandle } from "./crowd";
 import { arcPoint, arcRowAt, arcRowHeight, seatPoint, type GenLayout, type GenZone, type Scene3DInput, type ZoneState } from "../venueGenerator";
 
 export type SceneHandlers = {
@@ -121,6 +122,48 @@ function ledTexture(title: string) {
   });
 }
 
+/** Pola kursi tribun (abu-abu terang; warna zona didapat dari tint material). u = per kursi, v = per baris. */
+function seatTexture() {
+  const t = canvasTex(128, 128, (g) => {
+    g.fillStyle = "#cfd2d6";
+    g.fillRect(0, 0, 128, 128);
+    // jalur injak di depan kursi
+    g.fillStyle = "#e4e6e9";
+    g.fillRect(0, 0, 128, 36);
+    // kursi: bantalan + sandaran
+    for (let i = 0; i < 2; i++) {
+      const x = i * 64;
+      g.fillStyle = "#f4f5f6";
+      g.fillRect(x + 6, 46, 52, 44);
+      g.fillStyle = "#9aa0a6";
+      g.fillRect(x + 6, 96, 52, 22);
+      g.fillStyle = "#b9bec3";
+      g.fillRect(x + 62, 40, 2, 84);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Lantai area berdiri: aspal/karpet halus dengan garis tipis. */
+function floorTexture() {
+  const t = canvasTex(128, 128, (g) => {
+    g.fillStyle = "#d9dcdf";
+    g.fillRect(0, 0, 128, 128);
+    const r = rng(7);
+    for (let i = 0; i < 700; i++) {
+      const v = 190 + Math.floor(r() * 50);
+      g.fillStyle = `rgb(${v},${v},${v + 3})`;
+      g.fillRect(r() * 128, r() * 128, 2, 2);
+    }
+    g.fillStyle = "rgba(0,0,0,.10)";
+    g.fillRect(0, 0, 128, 2);
+    g.fillRect(0, 0, 2, 128);
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
 function glowTexture() {
   return canvasTex(256, 256, (g) => {
     const r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
@@ -141,17 +184,33 @@ const quad = (b: number[], p: V3, q: V3, r: V3, s: V3) => {
   tri(b, p, q, r);
   tri(b, p, r, s);
 };
+const quadUV = (b: number[], u: number[], p: V3, q: V3, r: V3, s: V3, uvp: [number, number], uvq: [number, number], uvr: [number, number], uvs: [number, number]) => {
+  quad(b, p, q, r, s);
+  u.push(...uvp, ...uvq, ...uvr, ...uvp, ...uvr, ...uvs);
+};
 
-type Cand = { x: number; y: number; z: number };
+/** Warna dasar zona untuk kursi/lantai: sedikit diredam supaya terlihat material, bukan cat. */
+function seatTint(fill: string) {
+  const c = new THREE.Color(fill);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  return c.setHSL(hsl.h, Math.min(0.6, hsl.s * 0.75), Math.max(0.3, Math.min(0.5, hsl.l * 0.9)));
+}
+function concreteFor(fill: string) {
+  return new THREE.Color("#7d848b").lerp(new THREE.Color(fill), 0.1);
+}
 
 function zoneGeometry(layout: GenLayout, zone: GenZone) {
   const tread: number[] = [];
+  const tuv: number[] = [];
   const riser: number[] = [];
+  const trim: number[] = [];
   const ring = layout.ring;
   for (const p of zone.parts) {
     if (p.type === "rect") {
       const { x0, x1, z0, z1, y } = p;
-      quad(tread, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]);
+      const U = 0.8;
+      quadUV(tread, tuv, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [x0 / U, z0 / U], [x1 / U, z0 / U], [x1 / U, z1 / U], [x0 / U, z1 / U]);
       quad(riser, [x0, 0, z0], [x1, 0, z0], [x1, y, z0], [x0, y, z0]);
       quad(riser, [x0, 0, z1], [x1, 0, z1], [x1, y, z1], [x0, y, z1]);
       quad(riser, [x0, 0, z0], [x0, 0, z1], [x0, y, z1], [x0, y, z0]);
@@ -159,6 +218,7 @@ function zoneGeometry(layout: GenLayout, zone: GenZone) {
       continue;
     }
     const K = Math.max(4, Math.ceil((p.t1 - p.t0) / 0.05));
+    const seats = seatCount(ring, p);
     for (let r = 0; r < p.rows; r++) {
       const sa = p.s0 + ((p.s1 - p.s0) * r) / p.rows;
       const sb = p.s0 + ((p.s1 - p.s0) * (r + 1)) / p.rows;
@@ -171,9 +231,19 @@ function zoneGeometry(layout: GenLayout, zone: GenZone) {
         const [bx, bz] = arcPoint(ring, tb, sa);
         const [cx, cz] = arcPoint(ring, tb, sb);
         const [dx, dz] = arcPoint(ring, ta, sb);
-        quad(tread, [ax, h, az], [bx, h, bz], [cx, h, cz], [dx, h, dz]);
+        const ua = (k / K) * seats;
+        const ub = ((k + 1) / K) * seats;
+        quadUV(tread, tuv, [ax, h, az], [bx, h, bz], [cx, h, cz], [dx, h, dz], [ua, 0], [ub, 0], [ub, 1], [ua, 1]);
         quad(riser, [ax, hp, az], [bx, hp, bz], [bx, h, bz], [ax, h, az]);
-        if (r === p.rows - 1) quad(riser, [dx, 0, dz], [cx, 0, cz], [cx, h, cz], [dx, h, dz]);
+        if (r === p.rows - 1) {
+          quad(riser, [dx, 0, dz], [cx, 0, cz], [cx, h, cz], [dx, h, dz]);
+          // dinding belakang diperpanjang (concourse)
+          quad(trim, [dx, h, dz], [cx, h, cz], [cx, h + 1.5, cz], [dx, h + 1.5, dz]);
+        }
+        if (r === 0) {
+          // pagar pembatas depan (parapet)
+          quad(trim, [ax, h, az], [bx, h, bz], [bx, h + 0.8, bz], [ax, h + 0.8, az]);
+        }
       }
       // sisi ujung potongan
       for (const t of [p.t0, p.t1]) {
@@ -184,9 +254,14 @@ function zoneGeometry(layout: GenLayout, zone: GenZone) {
     }
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute([...tread, ...riser], 3));
-  geo.addGroup(0, tread.length / 3, 0);
-  geo.addGroup(tread.length / 3, riser.length / 3, 1);
+  const nT = tread.length / 3;
+  const nR = riser.length / 3;
+  const nW = trim.length / 3;
+  geo.setAttribute("position", new THREE.Float32BufferAttribute([...tread, ...riser, ...trim], 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute([...tuv, ...new Array(((nR + nW) * 2)).fill(0)], 2));
+  geo.addGroup(0, nT, 0);
+  geo.addGroup(nT, nR, 1);
+  if (nW) geo.addGroup(nT + nR, nW, 2);
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return geo;
@@ -200,51 +275,6 @@ function zoneAnchor(layout: GenLayout, zone: GenZone): V3 {
   const tm = (p.t0 + p.t1) / 2;
   const [x, z] = arcPoint(layout.ring, tm, sm);
   return [x, arcRowHeight(p, arcRowAt(p, sm)) + 1.6, z];
-}
-
-/** Kandidat posisi penonton: berdiri (lantai) atau satu per baris tribun. */
-function crowdCandidates(layout: GenLayout, zone: GenZone, seed: number): Cand[] {
-  const out: Cand[] = [];
-  const rnd = rng(seed);
-  for (const p of zone.parts) {
-    if (p.type === "rect") {
-      const step = 0.85;
-      for (let x = p.x0 + 0.7; x <= p.x1 - 0.7; x += step) {
-        for (let z = p.z0 + 0.7; z <= p.z1 - 0.7; z += step) {
-          out.push({ x: x + (rnd() - 0.5) * 0.4, y: p.y, z: z + (rnd() - 0.5) * 0.4 });
-        }
-      }
-      continue;
-    }
-    const K = Math.max(8, Math.ceil((p.t1 - p.t0) / 0.02));
-    for (let r = 0; r < p.rows; r++) {
-      const sm = p.s0 + ((p.s1 - p.s0) * (r + 0.55)) / p.rows;
-      const h = arcRowHeight(p, r);
-      const pts: [number, number][] = [];
-      let len = 0;
-      const cum: number[] = [0];
-      for (let k = 0; k <= K; k++) {
-        pts.push(arcPoint(layout.ring, p.t0 + ((p.t1 - p.t0) * k) / K, sm));
-        if (k > 0) {
-          len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-          cum.push(len);
-        }
-      }
-      const n = Math.floor(len / 1.0);
-      let k = 0;
-      for (let i = 0; i < n; i++) {
-        const target = ((i + 0.5) / n) * len;
-        while (k < cum.length - 2 && cum[k + 1] < target) k++;
-        const f = (target - cum[k]) / Math.max(1e-6, cum[k + 1] - cum[k]);
-        out.push({ x: pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f, y: h, z: pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f });
-      }
-    }
-  }
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -262,6 +292,8 @@ type ZoneRef = {
   pin: THREE.Group;
   area: number;
   phase: number;
+  hover: boolean;
+  swatch: HTMLElement;
 };
 
 export function createVenueScene(container: HTMLElement, initial: Scene3DInput, handlers: SceneHandlers = {}, opts: SceneOptions = {}): VenueSceneApi {
@@ -288,7 +320,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   container.appendChild(canvas);
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.25;
+  renderer.toneMappingExposure = 1.4;
 
   const scene = new THREE.Scene();
   const BG = new THREE.Color("#0b1211");
@@ -298,6 +330,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   const OVERVIEW_FOV = 30;
   const FPV_FOV = 68;
   const camera = new THREE.PerspectiveCamera(OVERVIEW_FOV, 1, 0.3, 700);
+  camera.layers.enable(1); // lapisan 1 = penonton
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
@@ -316,7 +349,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   };
   const std = (color: THREE.ColorRepresentation, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => track(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide, ...o, color }));
 
-  scene.add(new THREE.HemisphereLight(0xdfe7ff, 0x2a3d37, 1.6));
+  scene.add(new THREE.HemisphereLight(0xdfe7ff, 0x3a4f48, 2.3));
   const sun = new THREE.DirectionalLight(0xfff1d6, 1.3);
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
@@ -332,11 +365,9 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   container.appendChild(labelsLayer);
   const extra: { el: HTMLElement; pos: THREE.Vector3 }[] = [];
   let beams: { g: THREE.Group; base: THREE.Vector3; i: number }[] = [];
-  let people: { x: number; y: number; z: number; m: THREE.Matrix4 }[] = [];
-  let bodies: THREE.InstancedMesh | null = null;
-  let heads: THREE.InstancedMesh | null = null;
+  let crowdH: CrowdHandle | null = null;
   let geomSig = "";
-  let crowdSig = "";
+  let hideR = 3.6;
   let fohRect = { x: 0, z: 0, hw: 0, hd: 0 };
 
   /* ---------------- HUD ---------------- */
@@ -378,9 +409,8 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     pickables.length = 0;
     extra.length = 0;
     beams = [];
-    people = [];
-    bodies = null;
-    heads = null;
+    crowdH?.dispose();
+    crowdH = null;
   }
 
   function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, cast = true) {
@@ -441,6 +471,22 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     world.add(edge);
     // runway tipis ke lantai
     world.add(box(5, st.h - 0.7, 8, stageTop, 0, 0, st.z1 + 4));
+    // skirt LED di depan panggung, tangga samping, riser drum, monitor depan
+    const skirt = new THREE.Mesh(new THREE.PlaneGeometry(sw - 6, 0.7), new THREE.MeshBasicMaterial({ color: 0xffb35c, toneMapped: false }));
+    skirt.position.set(0, st.h * 0.5, st.z1 + 0.02);
+    world.add(skirt);
+    const stairMat = std("#2a323a", { roughness: 0.6, metalness: 0.3 });
+    for (const sgn of [-1, 1]) {
+      for (let k = 0; k < 4; k++) world.add(box(2.4, (st.h * (k + 1)) / 4, 0.7, stairMat, sgn * (sw / 2 - 2), 0, st.z1 + 0.35 + (3 - k) * 0.7));
+    }
+    world.add(box(5, 0.7, 4, stairMat, 0, st.h, st.z0 + 5.5));
+    const wedge = std("#0f1419", { roughness: 0.5, metalness: 0.4 });
+    for (let k = -3; k <= 3; k++) world.add(box(1.4, 0.55, 0.9, wedge, k * 4.2, st.h, st.z1 - 1.0, false));
+    // atap/kanopi struktur panggung
+    const roofMat = std("#1b2229", { roughness: 0.5, metalness: 0.55 });
+    const roofY = st.h + 10.5 + 5.4;
+    world.add(box(sw + 6, 0.9, st.z1 - st.z0 + 1.2, roofMat, 0, roofY, (st.z0 + st.z1) / 2 + 0.2));
+    world.add(box(sw + 6, 0.25, 0.3, new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }), 0, roofY + 0.3, st.z1 + 0.9, false));
 
     const ledW = 24;
     const ledH = 10.5;
@@ -477,7 +523,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       head.position.set(lx, trussY - 0.6, tz + 0.3);
       world.add(head);
       const len = 90;
-      const g = new THREE.CylinderGeometry(5.4, 0.1, len, 14, 1, true);
+      const g = new THREE.CylinderGeometry(4.2, 0.1, len, 14, 1, true);
       g.translate(0, len / 2, 0);
       g.rotateX(Math.PI / 2);
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: colors[i % colors.length], transparent: true, opacity: 0.055, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -545,11 +591,15 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     for (const g of L.gates.filter((x) => x.id !== "gC")) world.add(box(Math.abs(g.x) - fw / 2 + 0.4, 0.06, 3.4, pathMat, g.x - Math.sign(g.x) * 1.4, 0.02, g.z, false));
 
     /* ----- zona ----- */
+    const seatTex = track(new THREE.MeshBasicMaterial({ map: seatTexture() })).map!;
+    const floorTex = track(new THREE.MeshBasicMaterial({ map: floorTexture() })).map!;
     L.zones.forEach((zone, zi) => {
       const geo = zoneGeometry(L, zone);
-      const top = std(zone.fill, { emissive: zone.fill, emissiveIntensity: 0.14, roughness: 0.78 });
-      const side = std(new THREE.Color(zone.fill).multiplyScalar(0.42), { roughness: 0.9 });
-      const mesh = new THREE.Mesh(geo, [top, side]);
+      const isStand = zone.kind === "stand";
+      const top = std(seatTint(zone.fill).multiplyScalar(isStand ? 1 : 0.62), { map: isStand ? seatTex : floorTex, emissive: zone.fill, emissiveIntensity: 0.05, roughness: isStand ? 0.7 : 0.85 });
+      const side = std(concreteFor(zone.fill), { roughness: 0.95 });
+      const trimMat = std("#7b838b", { roughness: 0.85 });
+      const mesh = new THREE.Mesh(geo, [top, side, trimMat]);
       mesh.castShadow = !low;
       mesh.receiveShadow = true;
       mesh.userData.zoneId = zone.id;
@@ -557,6 +607,18 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       pickables.push(mesh);
       const [ax, ay, az] = zoneAnchor(L, zone);
       const anchor = new THREE.Vector3(ax, ay, az);
+      if (!isStand) {
+        const stripe = std(zone.fill, { emissive: zone.fill, emissiveIntensity: 0.55, roughness: 0.5 });
+        for (const p of zone.parts) {
+          if (p.type !== "rect") continue;
+          const w = 0.22;
+          const yy = p.y + 0.03;
+          world.add(box(p.x1 - p.x0, 0.05, w, stripe, (p.x0 + p.x1) / 2, yy, p.z0 + w / 2, false));
+          world.add(box(p.x1 - p.x0, 0.05, w, stripe, (p.x0 + p.x1) / 2, yy, p.z1 - w / 2, false));
+          world.add(box(w, 0.05, p.z1 - p.z0, stripe, p.x0 + w / 2, yy, (p.z0 + p.z1) / 2, false));
+          world.add(box(w, 0.05, p.z1 - p.z0, stripe, p.x1 - w / 2, yy, (p.z0 + p.z1) / 2, false));
+        }
+      }
 
       const pinMat = new THREE.MeshBasicMaterial({ color: 0xffc46b, fog: false });
       const pin = new THREE.Group();
@@ -571,54 +633,25 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       world.add(pin);
 
       const label = el("div", `${labelBase}display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 8px 4px;border-radius:9px;background:rgba(12,18,17,.76);border:1.5px solid rgba(255,255,255,.18);line-height:1.15`);
+      const swatch = el("span", `display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;flex:none;background:${zone.fill};box-shadow:0 0 0 1.5px rgba(255,255,255,.7)`);
+      const nameWrap = el("div", "display:flex;align-items:center");
       const nameEl = el("div", "font-weight:800;font-size:10px;letter-spacing:.06em;color:#fff", zone.label.toUpperCase());
+      nameWrap.append(swatch, nameEl);
       const subEl = el("div", "font-weight:600;font-size:9px;color:rgba(255,248,234,.82)");
       const badge = el("div", "position:absolute;right:-8px;top:-9px;min-width:19px;height:19px;border-radius:10px;background:#F59E0B;color:#1F2937;font-weight:800;font-size:11px;display:none;align-items:center;justify-content:center;padding:0 5px;box-sizing:border-box");
-      label.append(nameEl, subEl, badge);
+      label.append(nameWrap, subEl, badge);
       labelsLayer.appendChild(label);
       let area = 0;
       for (const p of zone.parts) area += p.type === "rect" ? (p.x1 - p.x0) * (p.z1 - p.z0) : (p.t1 - p.t0) * (p.s1 - p.s0);
-      refs.set(zone.id, { zone, mesh, top, side, anchor, label, nameEl, subEl, badgeEl: badge, pin, area, phase: zi * 1.7 });
+      refs.set(zone.id, { zone, mesh, top, side, anchor, label, nameEl, subEl, badgeEl: badge, pin, area, phase: zi * 1.7, hover: false, swatch });
     });
 
-    /* ----- penonton: terisi sebanding dengan tiket terjual ----- */
-    const budget = low ? 600 : 2200;
-    const perZone: { c: Cand[]; fill: number; zone: GenZone }[] = [];
-    let want = 0;
-    L.zones.forEach((zone, zi) => {
-      const stt = input.states.find((s) => s.id === zone.id);
-      const sold = stt && stt.kuota > 0 ? Math.min(1, stt.terjual / stt.kuota) : 0;
-      const c = crowdCandidates(L, zone, zi * 977 + 13);
-      perZone.push({ c, fill: sold, zone });
-      want += c.length * sold;
-    });
-    const k = want > budget ? budget / want : 1;
-    const picked: { x: number; y: number; z: number; zone: GenZone }[] = [];
-    for (const pz of perZone) for (const c of pz.c.slice(0, Math.round(pz.c.length * pz.fill * k))) picked.push({ ...c, zone: pz.zone });
-    if (picked.length) {
-      const bodyG = new THREE.CylinderGeometry(0.19, 0.24, 1.15, 6);
-      bodyG.translate(0, 0.62, 0);
-      const headG = new THREE.IcosahedronGeometry(0.16, 0);
-      headG.translate(0, 1.45, 0);
-      bodies = new THREE.InstancedMesh(bodyG, std("#ffffff", { roughness: 0.95 }), picked.length);
-      heads = new THREE.InstancedMesh(headG, std("#ffffff", { roughness: 0.9 }), picked.length);
-      const rnd = rng(99);
-      const col = new THREE.Color();
-      const skin = [new THREE.Color("#e6c4a0"), new THREE.Color("#c99973"), new THREE.Color("#8d5b3d")];
-      picked.forEach((p, i) => {
-        const s = 0.9 + rnd() * 0.2;
-        const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28), new THREE.Vector3(s, s, s));
-        people.push({ x: p.x, y: p.y, z: p.z, m });
-        bodies!.setMatrixAt(i, m);
-        heads!.setMatrixAt(i, m);
-        col.set(p.zone.fill).lerp(new THREE.Color(0x222a30), 0.5 + rnd() * 0.3);
-        bodies!.setColorAt(i, col);
-        heads!.setColorAt(i, skin[Math.floor(rnd() * skin.length)]);
-      });
-      bodies.frustumCulled = false;
-      heads.frustumCulled = false;
-      world.add(bodies, heads);
-    }
+    /* ----- penonton dekoratif: ditentukan layout saja, TIDAK dari tiket terjual ----- */
+    crowdH = createCrowd(planCrowd(L, low ? 650 : 2000, fohRect), { low, receiveShadow: !low });
+    world.add(crowdH.group);
+    crowdEye = null;
+    crowdHide = 0;
+    crowdOv = 1;
   }
 
   /* ---------------- status dinamis ---------------- */
@@ -627,12 +660,12 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     for (const s of input.states) {
       const r = refs.get(s.id);
       if (!r) continue;
-      const base = new THREE.Color(r.zone.fill);
-      if (!s.available) base.lerp(grey, 0.72).multiplyScalar(0.62);
+      const base = seatTint(r.zone.fill).multiplyScalar(r.zone.kind === "stand" ? 1 : 0.62);
+      if (!s.available) base.lerp(grey, 0.72).multiplyScalar(0.7);
       r.top.color.copy(base);
       r.top.emissive.copy(s.available ? new THREE.Color(r.zone.fill) : new THREE.Color("#000000"));
-      r.top.emissiveIntensity = s.selected ? 0.5 : 0.14;
-      r.side.color.copy(new THREE.Color(s.available ? r.zone.fill : "#6b7280").multiplyScalar(0.42));
+      r.top.emissiveIntensity = s.selected ? 0.32 : r.hover ? 0.2 : 0.05;
+      r.side.color.copy(s.available ? concreteFor(r.zone.fill) : new THREE.Color("#6b7280"));
       r.pin.visible = s.selected && mode === "overview";
       r.nameEl.textContent = r.zone.label.toUpperCase();
       r.subEl.textContent = !s.available ? (input.saleOpen ? "HABIS" : "DITUTUP") : s.tierCount > 1 ? `${s.tierCount} kategori · mulai ${rp(s.minPrice)}` : `${rp(s.minPrice)} · sisa ${s.sisa}`;
@@ -666,7 +699,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     const target = new THREE.Vector3((b.x0 + b.x1) / 2, 2, (b.z0 + b.z1) / 2 + 2);
     const halfW = (b.x1 - b.x0) / 2;
     const halfD = (b.z1 - b.z0) / 2;
-    const R = Math.hypot(halfW, halfD) * (camera.aspect < 1.25 ? 0.8 : 0.58);
+    const R = Math.hypot(halfW, halfD) * (camera.aspect < 1.25 ? 0.7 : 0.58);
     const vf = (OVERVIEW_FOV * Math.PI) / 180;
     const hf = 2 * Math.atan(Math.tan(vf / 2) * Math.max(0.45, camera.aspect));
     const dist = R / Math.sin(Math.min(vf, hf) / 2);
@@ -700,25 +733,24 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   function setLabelsVisible(v: boolean) {
     labelsLayer.style.opacity = v ? "1" : "0";
   }
-  function setNearbyHidden(cx: number, cz: number, radius: number) {
-    if (!bodies || !heads) return;
-    const m = new THREE.Matrix4();
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    people.forEach((p, i) => {
-      const near = radius > 0 && Math.hypot(p.x - cx, p.z - cz) < radius;
-      m.copy(near ? zero : p.m);
-      bodies!.setMatrixAt(i, m);
-      heads!.setMatrixAt(i, m);
-    });
-    bodies.instanceMatrix.needsUpdate = true;
-    heads.instanceMatrix.needsUpdate = true;
-  }
+  let crowdEye: { x: number; z: number } | null = null;
+  let crowdHide = 0;
+  let crowdOv = 1; // 1 = skala overview, 0 = skala nyata (first-person)
+  let ovTarget = 1;
+  const crowdSet = (eye: { x: number; z: number } | null, hide: number, ov: number) => {
+    crowdEye = eye;
+    crowdHide = hide;
+    crowdOv = ov;
+    crowdH?.setView({ eye, hideR: hide, ov });
+  };
 
   function enterAt(zoneId: string, eyeIn: THREE.Vector3) {
     const r = refs.get(zoneId);
     if (!r) return;
     // jangan taruh kamera di dalam meja FOH
     const eye = eyeIn.clone();
+    // feet -> mata: berdiri 1.62 m; duduk di tribun lebih rendah
+    eye.y += r.zone.kind === "stand" ? 1.3 : 1.62;
     if (Math.abs(eye.x - fohRect.x) < fohRect.hw && Math.abs(eye.z - fohRect.z) < fohRect.hd) eye.z = fohRect.z + fohRect.hd;
     if (mode === "overview") saved = { pos: camera.position.clone(), target: controls.target.clone() };
     controls.enabled = false;
@@ -729,7 +761,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     const blocked = new THREE.Raycaster(eye, dir, 0, 4).intersectObjects(scene.children, true).length > 0;
     if (blocked) {
       const [sx, sy, sz] = seatPoint(layout, r.zone);
-      eye.set(sx, sy, sz);
+      eye.set(sx, sy - 1.62 + (r.zone.kind === "stand" ? 1.3 : 1.62), sz);
       a = aim(eye, look);
     }
     fpv.yaw0 = a.yaw;
@@ -739,14 +771,18 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     mode = "to-fpv";
     setLabelsVisible(false);
     for (const x of refs.values()) x.pin.visible = false;
-    zoneChip.textContent = r.zone.label;
+    zoneChip.textContent = "";
+    const dot = el("span", `display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${r.zone.fill};box-shadow:0 0 0 1.5px rgba(255,255,255,.7)`);
+    zoneChip.append(dot, document.createTextNode(r.zone.label));
     backBtn.style.display = "block";
     zoneChip.style.display = "block";
     flashNote(FPV_NOTE, 6000);
-    setNearbyHidden(0, 0, 0);
+    hideR = r.zone.kind === "stand" ? 4.5 : 3.2;
+    ovTarget = 0;
+    crowdSet({ x: eye.x, z: eye.z }, 0, 1); // LOD dekat langsung aktif; penonton sekitar disembunyikan setelah tiba
     startTween(eye, eulerQ(fpv.yaw, fpv.pitch), FPV_FOV, 1100, () => {
       mode = "fpv";
-      setNearbyHidden(eye.x, eye.z, 3.2);
+      crowdSet({ x: eye.x, z: eye.z }, hideR, 0);
     });
     handlers.onEnterZone?.(zoneId);
   }
@@ -756,7 +792,8 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     mode = "to-overview";
     backBtn.style.display = "none";
     zoneChip.style.display = "none";
-    setNearbyHidden(0, 0, 0);
+    ovTarget = 1;
+    crowdSet(crowdEye, 0, crowdOv);
     const o = applyOverviewLimits();
     const tmp = new THREE.PerspectiveCamera();
     tmp.position.copy(saved.pos);
@@ -768,6 +805,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       controls.enabled = true;
       controls.update();
       mode = "overview";
+      crowdSet(null, 0, 1);
       setLabelsVisible(true);
       for (const x of refs.values()) x.pin.visible = !!stateOf(x.zone.id)?.selected;
       flashNote(OVERVIEW_NOTE, 4000);
@@ -829,8 +867,26 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     const hit = ray.intersectObjects(pickables, false)[0];
     const id = hit?.object.userData.zoneId as string | undefined;
     if (!id || !hit) return;
-    enterAt(id, new THREE.Vector3(hit.point.x, hit.point.y + 1.62, hit.point.z));
+    enterAt(id, new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z));
   };
+  let hoverId: string | null = null;
+  const setHover = (id: string | null) => {
+    if (id === hoverId) return;
+    hoverId = id;
+    for (const r of refs.values()) r.hover = r.zone.id === id;
+    canvas.style.cursor = id ? "pointer" : "";
+    applyState();
+  };
+  const onHover = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse" || mode !== "overview" || e.buttons) return;
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    setHover((ray.intersectObjects(pickables, false)[0]?.object.userData.zoneId as string | undefined) ?? null);
+  };
+  const onLeave = () => setHover(null);
+  canvas.addEventListener("pointermove", onHover);
+  canvas.addEventListener("pointerleave", onLeave);
   const onCancel = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
     tapStart = null;
@@ -902,6 +958,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
         low = true;
         applyQuality();
         build();
+        if (mode === "fpv") crowdSet({ x: camera.position.x, z: camera.position.z }, hideR, 0);
         applyState();
         resize();
         slow = -9999;
@@ -912,9 +969,15 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       const k = Math.min(1, (now - tween.t0) / tween.dur);
       const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
       camera.position.lerpVectors(tween.fp, tween.tp, e);
+      // lengkung ke atas supaya kamera tidak menyapu menembus tribun
+      camera.position.y += Math.sin(Math.PI * e) * tween.fp.distanceTo(tween.tp) * 0.1;
       camera.quaternion.slerpQuaternions(tween.fq, tween.tq, e);
       camera.fov = tween.ff + (tween.tf - tween.ff) * e;
       camera.updateProjectionMatrix();
+      if (crowdH && !low) {
+        const ov = ovTarget === 0 ? 1 - e : e;
+        if (Math.abs(ov - crowdOv) > 0.04) crowdSet(crowdEye, crowdHide, ov);
+      }
       if (k >= 1) {
         const d = tween.done;
         tween = null;
@@ -934,7 +997,14 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     }
 
     const t = now / 1000;
+    if (mode === "fpv" && !tween) crowdH?.animate(t);
+    const hueBase = (t * 0.045) % 1;
+    wash.color.setHSL((0.07 + Math.sin(t * 0.6) * 0.04 + 1) % 1, 0.85, 0.58);
+    wash.intensity = 820 + Math.sin(t * 2.3) * 120;
     for (const b of beams) {
+      const bm = (b.g.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      bm.color.setHSL((hueBase + b.i * 0.11) % 1, 0.75, 0.62);
+      bm.opacity = 0.07 + Math.sin(t * 1.7 + b.i * 0.9) * 0.025;
       tmp.set(b.base.x + Math.sin(t * 0.55 + b.i * 1.3) * 20, b.base.y, b.base.z + Math.cos(t * 0.4 + b.i) * 10);
       b.g.lookAt(tmp);
     }
@@ -942,11 +1012,13 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       const s = stateOf(r.zone.id);
       if (!s) continue;
       if (s.selected) {
-        r.top.emissiveIntensity = 0.5 + Math.sin(t * 3) * 0.12;
+        r.top.emissiveIntensity = 0.32 + Math.sin(t * 3) * 0.08;
         r.pin.position.y = r.anchor.y + 0.2 + Math.sin(t * 3.2) * 0.3;
         r.pin.rotation.y = t * 1.4;
       } else if (s.available && s.kuota > 0 && s.sisa / s.kuota <= 0.15) {
-        r.top.emissiveIntensity = 0.2 + (Math.sin(t * 2.2 + r.phase) * 0.5 + 0.5) * 0.28;
+        r.top.emissiveIntensity = 0.06 + (Math.sin(t * 2.2 + r.phase) * 0.5 + 0.5) * 0.2;
+      } else {
+        r.top.emissiveIntensity = r.hover ? 0.2 : 0.05;
       }
     }
 
@@ -955,10 +1027,12 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       const h = container.clientHeight;
       const compact = w < 480;
       const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
-      const ordered = [...refs.values()].sort((a, b) => Number(!!stateOf(b.zone.id)?.selected) - Number(!!stateOf(a.zone.id)?.selected) || b.area - a.area);
+      const ordered = [...refs.values()].sort((a, b) => Number(!!stateOf(b.zone.id)?.selected || b.hover) - Number(!!stateOf(a.zone.id)?.selected || a.hover) || b.area - a.area);
       for (const r of ordered) {
         const sel = !!stateOf(r.zone.id)?.selected;
-        r.subEl.style.display = compact && !sel ? "none" : "block";
+        const detail = sel || r.hover || (!compact && refs.size <= 3);
+        r.subEl.style.display = detail ? "block" : "none";
+        r.label.style.zIndex = r.hover || sel ? "3" : "1";
         placeLabel(r.label, r.anchor, w, h, true);
         if (r.label.style.visibility === "hidden") continue;
         tmp.copy(r.anchor).project(camera);
@@ -968,7 +1042,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
         const hh = r.label.offsetHeight / 2 + 1;
         const bx = { x0: px - hw, y0: py - hh, x1: px + hw, y1: py + hh };
         const clash = placed.some((o) => bx.x0 < o.x1 && bx.x1 > o.x0 && bx.y0 < o.y1 && bx.y1 > o.y0);
-        if (clash && !sel) r.label.style.visibility = "hidden";
+        if (clash && !sel && !r.hover) r.label.style.visibility = "hidden";
         else placed.push(bx);
       }
       for (const x of extra) {
@@ -987,17 +1061,17 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   canvas.addEventListener("webglcontextlost", onLost);
 
   /* ---------------- api ---------------- */
-  const sigOf = (i: Scene3DInput) => [i.layout.signature + "|" + i.title, i.states.map((s) => `${s.id}:${s.terjual}/${s.kuota}`).join(";")] as const;
+  // Hanya bentuk layout + judul yang memicu build ulang. Angka tiket terjual tidak (crowd tidak terkait penjualan).
+  const sigOf = (i: Scene3DInput) => i.layout.signature + "|" + i.title;
 
   const api: VenueSceneApi = {
     update(next) {
       input = next;
-      const [g, c] = sigOf(next);
-      if (g !== geomSig || c !== crowdSig) {
+      const g = sigOf(next);
+      if (g !== geomSig) {
         const first = geomSig === "";
-        const regeo = g !== geomSig;
+        const regeo = true;
         geomSig = g;
-        crowdSig = c;
         const wasFpv = mode === "fpv" || mode === "to-fpv";
         if (regeo && wasFpv) {
           mode = "overview";
@@ -1012,7 +1086,6 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
           resize();
           placeOverview();
         }
-        if (!regeo && mode === "fpv") setNearbyHidden(camera.position.x, camera.position.z, 3.2);
       }
       applyState();
     },
@@ -1020,7 +1093,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       const zone = layout.zones.find((z) => z.id === zoneId);
       if (!zone) return;
       const [x, y, z] = seatPoint(layout, zone);
-      enterAt(zoneId, new THREE.Vector3(x, y, z));
+      enterAt(zoneId, new THREE.Vector3(x, y - 1.62, z));
     },
     exit: exitFpv,
     dispose() {
@@ -1034,6 +1107,8 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onCancel);
+      canvas.removeEventListener("pointermove", onHover);
+      canvas.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("webglcontextlost", onLost);
       disposeWorld();

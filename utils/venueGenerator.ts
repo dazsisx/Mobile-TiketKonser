@@ -286,7 +286,8 @@ export function generateVenue(input: GenTier[]): GenLayout {
     look: { x: 0, y: STAGE.h + 4.5, z: 6 },
     bounds: { x0: round(-bx), x1: round(bx), z0: -6, z1: round(bz1) },
   };
-  layout.signature = hash(JSON.stringify({ ...layout, signature: "" }));
+  // tanda tangan hanya dari bentuk layout; jumlah tiket terjual tidak boleh memengaruhinya (crowd dekoratif)
+  layout.signature = hash(JSON.stringify({ ...layout, signature: "", zones: layout.zones.map((z) => ({ ...z, terjual: 0 })) }));
   return layout;
 }
 

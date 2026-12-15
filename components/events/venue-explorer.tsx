@@ -45,6 +45,12 @@ export default function VenueExplorer({
     );
   }
 
+  const zoneInfo = (ids: number[]) => {
+    const ts = tiers.filter((t) => ids.includes(t.id));
+    const sisa = ts.reduce((a, t) => a + Math.max(0, t.sisa_kuota ?? t.kuota - t.terjual), 0);
+    const min = Math.min(...ts.map((t) => Number(t.harga) || 0));
+    return sisa > 0 && saleOpen ? `${ts.length > 1 ? 'mulai ' : ''}${formatRupiah(min)} · sisa ${sisa}` : saleOpen ? 'habis' : 'ditutup';
+  };
   const zone = layout.zones.find((z) => z.id === active);
   const zoneTiers = zone ? tiers.filter((t) => zone.tierIds.includes(t.id)) : [];
 
@@ -89,7 +95,10 @@ export default function VenueExplorer({
           {layout.zones.map((z) => (
             <Pressable key={z.id} accessibilityRole="button" accessibilityLabel={`Lihat dari zona ${z.label}`} onPress={() => mapRef.current?.enterZone(z.id)} style={styles.chip}>
               <View style={[styles.dot, { backgroundColor: z.fill }]} />
-              <Text style={styles.chipText}>{z.label}</Text>
+              <View>
+                <Text style={styles.chipText}>{z.label}</Text>
+                <Text style={styles.chipSub}>{zoneInfo(z.tierIds)}</Text>
+              </View>
             </Pressable>
           ))}
         </View>
@@ -114,6 +123,7 @@ const styles = StyleSheet.create({
   pickOn: { borderColor: Brand.teal, backgroundColor: '#ECFDF5' },
   pickText: { color: Brand.ink, fontWeight: '800', fontSize: 13 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#F3F4F6' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, paddingVertical: 4, borderRadius: 14, backgroundColor: '#F3F4F6' },
   chipText: { color: Brand.ink, fontWeight: '700', fontSize: 12.5 },
+  chipSub: { color: Brand.gray, fontSize: 11, marginTop: 1 },
 });
