@@ -12,7 +12,6 @@ import { Brand } from '@/constants/theme';
 import { fetchEventById, formatRupiah, type EventItem, type TicketCategory } from '@/utils/api';
 import VenueExplorer from '@/components/events/venue-explorer';
 import { sisaOf } from '@/utils/format';
-import { resolveLayout } from '@/utils/venueLayouts';
 
 // Batas per pesanan; BE sendiri mengecek sisa kuota
 const MAX_TICKETS_PER_ORDER = 5;
@@ -142,7 +141,7 @@ export default function TicketSelectionScreen() {
               ) : (
                 <View style={{ gap: 10 }}>
                   <View style={styles.mapCard}>
-                    <VenueExplorer layout={resolveLayout(event)} tiers={tiers} selected={selected} saleOpen={saleOpen} title={event.nama_event} onSelect={add} />
+                    <VenueExplorer tiers={tiers} selected={selected} saleOpen={saleOpen} title={event.nama_event} onSelect={add} />
                   </View>
                   <Text style={styles.listLabel}>KELAS TIKET</Text>
                   {sortedTiers.map((tier) => {

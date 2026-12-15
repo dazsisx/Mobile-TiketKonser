@@ -1,33 +1,43 @@
-import { createElement, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { createElement, useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { VENUE3D_HTML } from '@/assets/venue3d/venue3d-html';
-import type { Scene3DInput } from '@/utils/venueMapping';
+import type { Scene3DInput } from '@/utils/venueGenerator';
 
 /**
- * Denah 3D (three.js) di dalam WebView. Scene-nya file yang sama dengan website
+ * Venue 3D (three.js) di dalam WebView. Scene-nya file yang sama dengan website
  * (utils/venue3d/scene.ts, dibundel offline ke assets/venue3d). Komponen ini hanya
- * jembatan: kirim data zona ke WebView, terima ketukan zona.
+ * jembatan: kirim data zona ke WebView dan teruskan kejadian masuk / keluar first-person.
  */
 type FromWeb =
   | { type: 'boot' }
   | { type: 'ready' }
-  | { type: 'pick'; zoneId: string; tierId: number | null }
+  | { type: 'enter'; zoneId: string }
+  | { type: 'overview' }
   | { type: 'nogl' }
   | { type: 'error'; message: string };
 
+export type VenueMap3DHandle = {
+  enterZone: (zoneId: string) => void;
+  exit: () => void;
+};
+
 export default function VenueMap3D({
   input,
-  onPick,
+  onEnterZone,
+  onOverview,
   onUnsupported,
-  height = 380,
+  height = 400,
+  ref,
 }: {
   input: Scene3DInput;
-  onPick: (tierId: number | null) => void;
-  /** Dipanggil kalau WebGL tidak ada / scene gagal dimuat, supaya pemanggil jatuh ke denah 2D. */
+  onEnterZone: (zoneId: string) => void;
+  onOverview: () => void;
+  /** Dipanggil kalau WebGL tidak ada / scene gagal dimuat. */
   onUnsupported: () => void;
   height?: number;
+  ref?: Ref<VenueMap3DHandle>;
 }) {
   const webRef = useRef<ComponentRef<typeof WebView>>(null);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
@@ -38,11 +48,16 @@ export default function VenueMap3D({
     inputRef.current = input;
   }, [input]);
 
-  const send = useCallback((msg: object) => {
-    const text = JSON.stringify(msg);
-    if (Platform.OS === 'web') frame?.contentWindow?.postMessage(text, '*');
-    else webRef.current?.injectJavaScript(`window.__v3d && window.__v3d(${JSON.stringify(text)}); true;`);
-  }, [frame]);
+  const send = useCallback(
+    (msg: object) => {
+      const text = JSON.stringify(msg);
+      if (Platform.OS === 'web') frame?.contentWindow?.postMessage(text, '*');
+      else webRef.current?.injectJavaScript(`window.__v3d && window.__v3d(${JSON.stringify(text)}); true;`);
+    },
+    [frame],
+  );
+
+  useImperativeHandle(ref, () => ({ enterZone: (zoneId) => send({ type: 'enter', zoneId }), exit: () => send({ type: 'exit' }) }), [send]);
 
   const handle = useCallback(
     (msg: FromWeb) => {
@@ -50,10 +65,11 @@ export default function VenueMap3D({
         bootedRef.current = true;
         send({ type: 'update', input: inputRef.current });
       } else if (msg.type === 'ready') setReady(true);
-      else if (msg.type === 'pick') onPick(msg.tierId);
+      else if (msg.type === 'enter') onEnterZone(msg.zoneId);
+      else if (msg.type === 'overview') onOverview();
       else if (msg.type === 'nogl' || msg.type === 'error') onUnsupported();
     },
-    [onPick, onUnsupported, send],
+    [onEnterZone, onOverview, onUnsupported, send],
   );
 
   // data baru (stok, pilihan) -> kirim ulang
@@ -74,11 +90,11 @@ export default function VenueMap3D({
     return () => window.removeEventListener('message', onMsg);
   }, [handle, frame]);
 
-  // kalau 15 detik belum siap, anggap gagal
+  // kalau 20 detik belum siap, anggap gagal
   useEffect(() => {
     const t = setTimeout(() => {
       if (!ready) onUnsupported();
-    }, 15000);
+    }, 20000);
     return () => clearTimeout(t);
   }, [ready, onUnsupported]);
 
@@ -88,7 +104,7 @@ export default function VenueMap3D({
         createElement('iframe', {
           ref: setFrame,
           srcDoc: VENUE3D_HTML,
-          title: 'Denah 3D',
+          title: 'Venue 3D',
           style: { border: 0, width: '100%', height: '100%', display: 'block' },
         })
       ) : (
@@ -120,7 +136,7 @@ export default function VenueMap3D({
       {!ready ? (
         <View style={styles.loading} pointerEvents="none">
           <ActivityIndicator color="#F59E0B" />
-          <Text style={styles.loadingText}>Memuat denah 3D…</Text>
+          <Text style={styles.loadingText}>Menyusun venue 3D…</Text>
         </View>
       ) : null}
     </View>

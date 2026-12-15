@@ -3,13 +3,13 @@
  * scripts/venue3d/build.mjs (hasilnya assets/venue3d/venue3d-html.ts).
  *
  * Protokol pesan (JSON string):
- *   app -> web : { type: 'update', input: Scene3DInput } | { type: 'view', view: 'reset'|'top'|'stage' }
- *   web -> app : { type: 'boot' } | { type: 'ready' } | { type: 'pick', zoneId, tierId } | { type: 'nogl' } | { type: 'error', message }
+ *   app -> web : { type: 'update', input: Scene3DInput } | { type: 'enter', zoneId } | { type: 'exit' }
+ *   web -> app : { type: 'boot' } | { type: 'ready' } | { type: 'enter', zoneId } | { type: 'overview' } | { type: 'nogl' } | { type: 'error', message }
  */
 import { createVenueScene, webglAvailable, type VenueSceneApi } from '../../utils/venue3d/scene';
-import type { Scene3DInput } from '../../utils/venueMapping';
+import type { Scene3DInput } from '../../utils/venueGenerator';
 
-type Incoming = { type: 'update'; input: Scene3DInput } | { type: 'view'; view: 'reset' | 'top' | 'stage' };
+type Incoming = { type: 'update'; input: Scene3DInput } | { type: 'enter'; zoneId: string } | { type: 'exit' };
 
 const w = window as unknown as {
   ReactNativeWebView?: { postMessage: (s: string) => void };
@@ -47,7 +47,8 @@ function handle(raw: unknown) {
           root,
           msg.input,
           {
-            onPick: (zoneId, tierId) => post({ type: 'pick', zoneId, tierId }),
+            onEnterZone: (zoneId) => post({ type: 'enter', zoneId }),
+            onOverview: () => post({ type: 'overview' }),
             onError: (message) => post({ type: 'error', message }),
           },
           { quality: 'auto' },
@@ -58,7 +59,8 @@ function handle(raw: unknown) {
         post({ type: 'nogl' });
       }
     } else api.update(msg.input);
-  } else if (msg.type === 'view') api?.setView(msg.view);
+  } else if (msg.type === 'enter') api?.enterZone(msg.zoneId);
+  else if (msg.type === 'exit') api?.exit();
 }
 
 w.__v3d = handle;
