@@ -12,12 +12,15 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { buildEnvironment, type EnvHandle } from "./environment";
 import { createCrowd, planCrowd, seatCount, type CrowdHandle } from "./crowd";
 import { arcPoint, arcRowAt, arcRowHeight, seatPoint, type GenLayout, type GenZone, type Scene3DInput, type ZoneState } from "../venueGenerator";
 
 export type SceneHandlers = {
   /** Kamera mulai menuju first-person di zona ini. */
   onEnterZone?: (zoneId: string) => void;
+  /** Zona diketuk di overview (id) atau ketukan di luar zona (null). Belum masuk first-person. */
+  onPickZone?: (zoneId: string | null) => void;
   /** Kamera mulai kembali ke overview. */
   onOverview?: () => void;
   onReady?: () => void;
@@ -26,6 +29,8 @@ export type SceneHandlers = {
 export type VenueSceneApi = {
   update: (input: Scene3DInput) => void;
   enterZone: (zoneId: string) => void;
+  /** Sorot zona di overview tanpa masuk first-person (null = batal). */
+  focusZone: (zoneId: string | null) => void;
   exit: () => void;
   dispose: () => void;
 };
@@ -268,8 +273,8 @@ function zoneGeometry(layout: GenLayout, zone: GenZone) {
 }
 
 /** Titik anchor label (di atas bagian pertama zona) dan posisi tengah. */
-function zoneAnchor(layout: GenLayout, zone: GenZone): V3 {
-  const p = zone.parts[0];
+function zoneAnchor(layout: GenLayout, zone: GenZone, idx = 0): V3 {
+  const p = zone.parts[idx];
   if (p.type === "rect") return [(p.x0 + p.x1) / 2, p.y + 1.4, (p.z0 + p.z1) / 2];
   const sm = (p.s0 + p.s1) / 2;
   const tm = (p.t0 + p.t1) / 2;
@@ -294,6 +299,8 @@ type ZoneRef = {
   phase: number;
   hover: boolean;
   swatch: HTMLElement;
+  /** Label tambahan untuk bagian zona lain (mis. sisi kanan tribun yang berwarna sama). */
+  extras: { el: HTMLDivElement; anchor: THREE.Vector3 }[];
 };
 
 export function createVenueScene(container: HTMLElement, initial: Scene3DInput, handlers: SceneHandlers = {}, opts: SceneOptions = {}): VenueSceneApi {
@@ -311,7 +318,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   container.style.position = "relative";
   container.style.overflow = "hidden";
   container.style.touchAction = "none";
-  container.style.background = "#0b1211";
+  container.style.background = "#1c2227";
   container.style.userSelect = "none";
   (container.style as CSSStyleDeclaration & { webkitUserSelect?: string }).webkitUserSelect = "none";
 
@@ -323,9 +330,10 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   renderer.toneMappingExposure = 1.4;
 
   const scene = new THREE.Scene();
-  const BG = new THREE.Color("#0b1211");
+  // Latar bukan lagi hitam: kubah langit gradasi charcoal + fog senada + bangunan arena (environment.ts)
+  const BG = new THREE.Color("#222a30");
   scene.background = BG;
-  scene.fog = new THREE.Fog(BG, 190, 420);
+  scene.fog = new THREE.Fog(BG, 260, 620);
 
   const OVERVIEW_FOV = 30;
   const FPV_FOV = 68;
@@ -349,7 +357,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   };
   const std = (color: THREE.ColorRepresentation, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => track(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide, ...o, color }));
 
-  scene.add(new THREE.HemisphereLight(0xdfe7ff, 0x3a4f48, 2.3));
+  scene.add(new THREE.HemisphereLight(0xdfe7ff, 0x4a5560, 2.4));
   const sun = new THREE.DirectionalLight(0xfff1d6, 1.3);
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
@@ -366,6 +374,10 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
   const extra: { el: HTMLElement; pos: THREE.Vector3 }[] = [];
   let beams: { g: THREE.Group; base: THREE.Vector3; i: number }[] = [];
   let crowdH: CrowdHandle | null = null;
+  let hoverId: string | null = null;
+  let focusId: string | null = null;
+  let lastHit: { zoneId: string; p: THREE.Vector3 } | null = null;
+  let envH: EnvHandle | null = null;
   let geomSig = "";
   let hideR = 3.6;
   let fohRect = { x: 0, z: 0, hw: 0, hd: 0 };
@@ -411,6 +423,8 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     beams = [];
     crowdH?.dispose();
     crowdH = null;
+    envH?.dispose();
+    envH = null;
   }
 
   function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, cast = true) {
@@ -445,11 +459,10 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     sun.shadow.camera.updateProjectionMatrix();
 
     // lantai dasar
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), std("#16221f", { roughness: 1 }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    world.add(ground);
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(bw.x1 - bw.x0, bw.z1 - bw.z0), std("#182623", { roughness: 0.95 }));
+    envH?.dispose();
+    envH = buildEnvironment(L, { low });
+    world.add(envH.group);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(bw.x1 - bw.x0, bw.z1 - bw.z0), std("#2b3338", { roughness: 0.95 }));
     plate.rotation.x = -Math.PI / 2;
     plate.position.set(cxw, 0.02, czw);
     plate.receiveShadow = true;
@@ -641,9 +654,17 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       const badge = el("div", "position:absolute;right:-8px;top:-9px;min-width:19px;height:19px;border-radius:10px;background:#F59E0B;color:#1F2937;font-weight:800;font-size:11px;display:none;align-items:center;justify-content:center;padding:0 5px;box-sizing:border-box");
       label.append(nameWrap, subEl, badge);
       labelsLayer.appendChild(label);
+      const extras: { el: HTMLDivElement; anchor: THREE.Vector3 }[] = [];
+      for (let pi = 1; pi < zone.parts.length; pi++) {
+        const [ex, ey, ez] = zoneAnchor(L, zone, pi);
+        const el2 = el("div", `${labelBase}display:flex;align-items:center;padding:3px 8px;border-radius:9px;background:rgba(12,18,17,.76);border:1.5px solid rgba(255,255,255,.18);line-height:1.15`);
+        el2.append(el("span", `display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;flex:none;background:${zone.fill};box-shadow:0 0 0 1.5px rgba(255,255,255,.7)`), el("div", "font-weight:800;font-size:10px;letter-spacing:.06em;color:#fff", zone.label.toUpperCase()));
+        labelsLayer.appendChild(el2);
+        extras.push({ el: el2, anchor: new THREE.Vector3(ex, ey, ez) });
+      }
       let area = 0;
       for (const p of zone.parts) area += p.type === "rect" ? (p.x1 - p.x0) * (p.z1 - p.z0) : (p.t1 - p.t0) * (p.s1 - p.s0);
-      refs.set(zone.id, { zone, mesh, top, side, anchor, label, nameEl, subEl, badgeEl: badge, pin, area, phase: zi * 1.7, hover: false, swatch });
+      refs.set(zone.id, { zone, mesh, top, side, anchor, label, nameEl, subEl, badgeEl: badge, pin, area, phase: zi * 1.7, hover: false, swatch, extras });
     });
 
     /* ----- penonton dekoratif: ditentukan layout saja, TIDAK dari tiket terjual ----- */
@@ -652,11 +673,13 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     crowdEye = null;
     crowdHide = 0;
     crowdOv = 1;
+    envH.setInside(mode === "fpv");
   }
 
   /* ---------------- status dinamis ---------------- */
   const grey = new THREE.Color("#8a929c");
   function applyState() {
+    for (const r of refs.values()) r.hover = r.zone.id === hoverId || r.zone.id === focusId;
     for (const s of input.states) {
       const r = refs.get(s.id);
       if (!r) continue;
@@ -866,14 +889,23 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObjects(pickables, false)[0];
     const id = hit?.object.userData.zoneId as string | undefined;
-    if (!id || !hit) return;
-    enterAt(id, new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z));
+    if (!id || !hit) {
+      if (focusId) {
+        focusId = null;
+        lastHit = null;
+        applyState();
+        handlers.onPickZone?.(null);
+      }
+      return;
+    }
+    focusId = id;
+    lastHit = { zoneId: id, p: hit.point.clone() };
+    applyState();
+    handlers.onPickZone?.(id);
   };
-  let hoverId: string | null = null;
   const setHover = (id: string | null) => {
     if (id === hoverId) return;
     hoverId = id;
-    for (const r of refs.values()) r.hover = r.zone.id === id;
     canvas.style.cursor = id ? "pointer" : "";
     applyState();
   };
@@ -974,6 +1006,8 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
       camera.quaternion.slerpQuaternions(tween.fq, tween.tq, e);
       camera.fov = tween.ff + (tween.tf - tween.ff) * e;
       camera.updateProjectionMatrix();
+      if (mode === "to-fpv" && k > 0.5) envH?.setInside(true);
+      else if (mode === "to-overview" && k > 0.3) envH?.setInside(false);
       if (crowdH && !low) {
         const ov = ovTarget === 0 ? 1 - e : e;
         if (Math.abs(ov - crowdOv) > 0.04) crowdSet(crowdEye, crowdHide, ov);
@@ -998,6 +1032,7 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
 
     const t = now / 1000;
     if (mode === "fpv" && !tween) crowdH?.animate(t);
+    envH?.sky.position.copy(camera.position);
     const hueBase = (t * 0.045) % 1;
     wash.color.setHSL((0.07 + Math.sin(t * 0.6) * 0.04 + 1) % 1, 0.85, 0.58);
     wash.intensity = 820 + Math.sin(t * 2.3) * 120;
@@ -1044,6 +1079,18 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
         const clash = placed.some((o) => bx.x0 < o.x1 && bx.x1 > o.x0 && bx.y0 < o.y1 && bx.y1 > o.y0);
         if (clash && !sel && !r.hover) r.label.style.visibility = "hidden";
         else placed.push(bx);
+        for (const ex of r.extras) {
+          placeLabel(ex.el, ex.anchor, w, h, true);
+          if (ex.el.style.visibility === "hidden") continue;
+          tmp.copy(ex.anchor).project(camera);
+          const ew = ex.el.offsetWidth / 2 + 1;
+          const eh = ex.el.offsetHeight / 2 + 1;
+          const ex0 = Math.max(ex.el.offsetWidth / 2 + 4, Math.min(w - ex.el.offsetWidth / 2 - 4, ((tmp.x + 1) / 2) * w));
+          const ey0 = ((1 - tmp.y) / 2) * h;
+          const eb = { x0: ex0 - ew, y0: ey0 - eh, x1: ex0 + ew, y1: ey0 + eh };
+          if (placed.some((o) => eb.x0 < o.x1 && eb.x1 > o.x0 && eb.y0 < o.y1 && eb.y1 > o.y0)) ex.el.style.visibility = "hidden";
+          else placed.push(eb);
+        }
       }
       for (const x of extra) {
         placeLabel(x.el, x.pos, w, h);
@@ -1092,8 +1139,17 @@ export function createVenueScene(container: HTMLElement, initial: Scene3DInput, 
     enterZone(zoneId) {
       const zone = layout.zones.find((z) => z.id === zoneId);
       if (!zone) return;
+      if (lastHit && lastHit.zoneId === zoneId) {
+        enterAt(zoneId, lastHit.p.clone());
+        return;
+      }
       const [x, y, z] = seatPoint(layout, zone);
       enterAt(zoneId, new THREE.Vector3(x, y - 1.62, z));
+    },
+    focusZone(zoneId) {
+      focusId = zoneId;
+      if (!zoneId || lastHit?.zoneId !== zoneId) lastHit = null;
+      applyState();
     },
     exit: exitFpv,
     dispose() {

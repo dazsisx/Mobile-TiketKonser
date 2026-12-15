@@ -177,8 +177,8 @@ const T_MAX = 2.2;
 const GAP = 0.02;
 
 export function generateVenue(input: GenTier[]): GenLayout {
-  // urutan input admin = urutan id naik
-  const tiers = [...input].sort((a, b) => a.id - b.id);
+  // prioritas posisi: harga tertinggi paling dekat panggung; harga sama -> urutan input admin (id naik)
+  const tiers = [...input].sort((a, b) => (Number(b.harga) || 0) - (Number(a.harga) || 0) || a.id - b.id);
   const groups = groupTiers(tiers);
   const N = groups.length;
 

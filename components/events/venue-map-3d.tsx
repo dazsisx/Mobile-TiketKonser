@@ -144,8 +144,8 @@ export default function VenueMap3D({
 }
 
 const styles = StyleSheet.create({
-  box: { width: '100%', borderRadius: 16, overflow: 'hidden', backgroundColor: '#0b1211' },
-  web: { flex: 1, backgroundColor: '#0b1211' },
-  loading: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#0b1211' },
+  box: { width: '100%', borderRadius: 16, overflow: 'hidden', backgroundColor: '#1c2227' },
+  web: { flex: 1, backgroundColor: '#1c2227' },
+  loading: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#1c2227' },
   loadingText: { color: 'rgba(255,248,234,0.8)', fontSize: 12.5 },
 });

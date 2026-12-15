@@ -20,7 +20,7 @@ const result = await build({
   legalComments: 'none',
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body,#root{margin:0;width:100%;height:100%;background:#0b1211;overflow:hidden;-webkit-tap-highlight-color:transparent}</style></head><body><div id="root"></div><script>${js}</script></body></html>`;
+const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body,#root{margin:0;width:100%;height:100%;background:#1c2227;overflow:hidden;-webkit-tap-highlight-color:transparent}</style></head><body><div id="root"></div><script>${js}</script></body></html>`;
 const out = resolve(root, 'assets/venue3d/venue3d-html.ts');
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, `// FILE HASIL BUILD - jangan diedit. Bangun ulang: node scripts/venue3d/build.mjs\nexport const VENUE3D_HTML: string = ${JSON.stringify(html)};\n`);
