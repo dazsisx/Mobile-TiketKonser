@@ -1,4 +1,4 @@
-# Progres Pengembangan Mobile DR Star / Lokin
+# Progres Pengembangan Mobile Lok-in
 
 Status: **Tahap 0-5 selesai.** Audit profil artis selesai (tidak ada fitur pelanggan di FE, tidak dibuat).
 Backend dan FE tidak diubah; keduanya hanya dipakai sebagai referensi kontrak.

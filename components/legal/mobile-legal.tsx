@@ -18,9 +18,9 @@ const sections: Record<'terms' | 'privacy', LegalSection[]> = {
   terms: [
     {
       icon: 'explore',
-      title: 'Menggunakan DRStar',
+      title: 'Menggunakan Lok-in',
       summary: 'Ketentuan dasar penggunaan platform.',
-      content: 'DRStar membantu kamu menemukan informasi event dan memesan tiket secara online. Dengan menggunakan layanan ini, kamu dianggap telah membaca, memahami, dan menyetujui seluruh ketentuan yang berlaku, serta setuju menggunakan layanan secara bertanggung jawab dan sesuai peraturan yang berlaku.',
+      content: 'Lok-in membantu kamu menemukan informasi event dan memesan tiket secara online. Dengan menggunakan layanan ini, kamu dianggap telah membaca, memahami, dan menyetujui seluruh ketentuan yang berlaku, serta setuju menggunakan layanan secara bertanggung jawab dan sesuai peraturan yang berlaku.',
     },
     {
       icon: 'verified-user',
@@ -37,8 +37,8 @@ const sections: Record<'terms' | 'privacy', LegalSection[]> = {
     {
       icon: 'credit-card',
       title: 'Pembayaran',
-      summary: 'Diproses melalui metode resmi DRStar.',
-      content: 'Pembayaran tiket dilakukan melalui metode pembayaran yang tersedia di platform DRStar. Pesanan akan diproses setelah pembayaran berhasil dikonfirmasi sesuai dengan ketentuan yang berlaku.',
+      summary: 'Diproses melalui metode resmi Lok-in.',
+      content: 'Pembayaran tiket dilakukan melalui metode pembayaran yang tersedia di platform Lok-in. Pesanan akan diproses setelah pembayaran berhasil dikonfirmasi sesuai dengan ketentuan yang berlaku.',
     },
     {
       icon: 'refresh',
@@ -50,13 +50,13 @@ const sections: Record<'terms' | 'privacy', LegalSection[]> = {
       icon: 'security',
       title: 'Aktivitas Terlarang',
       summary: 'Batasan penggunaan layanan.',
-      content: 'Pengguna dilarang menggunakan layanan DRStar untuk tindakan yang melanggar hukum, melakukan penipuan, menyalahgunakan sistem, atau mengganggu keamanan dan kenyamanan pengguna lain.',
+      content: 'Pengguna dilarang menggunakan layanan Lok-in untuk tindakan yang melanggar hukum, melakukan penipuan, menyalahgunakan sistem, atau mengganggu keamanan dan kenyamanan pengguna lain.',
     },
     {
       icon: 'update',
       title: 'Perubahan Ketentuan',
-      summary: 'Pembaruan berkala oleh DRStar.',
-      content: 'DRStar berhak mengubah atau memperbarui syarat dan ketentuan sewaktu-waktu. Perubahan akan berlaku sejak dipublikasikan pada website DRStar.',
+      summary: 'Pembaruan berkala oleh Lok-in.',
+      content: 'Lok-in berhak mengubah atau memperbarui syarat dan ketentuan sewaktu-waktu. Perubahan akan berlaku sejak dipublikasikan pada website Lok-in.',
     },
   ],
   privacy: [
@@ -64,7 +64,7 @@ const sections: Record<'terms' | 'privacy', LegalSection[]> = {
       icon: 'storage',
       title: 'Informasi yang Kami Kumpulkan',
       summary: 'Data yang diperlukan untuk layanan.',
-      content: 'DRStar dapat mengumpulkan informasi seperti nama, alamat email, nomor telepon, serta data lain yang diperlukan untuk menyediakan layanan dan memproses pemesanan tiket.',
+      content: 'Lok-in dapat mengumpulkan informasi seperti nama, alamat email, nomor telepon, serta data lain yang diperlukan untuk menyediakan layanan dan memproses pemesanan tiket.',
     },
     {
       icon: 'settings',
@@ -74,7 +74,7 @@ const sections: Record<'terms' | 'privacy', LegalSection[]> = {
         'Memproses pemesanan tiket',
         'Menghubungi pengguna terkait pesanan atau event',
         'Memberikan informasi dan pembaruan layanan',
-        'Meningkatkan kualitas layanan DRStar',
+        'Meningkatkan kualitas layanan Lok-in',
         'Menjaga keamanan sistem dan mencegah penyalahgunaan',
       ],
     },
@@ -88,7 +88,7 @@ const sections: Record<'terms' | 'privacy', LegalSection[]> = {
       icon: 'share',
       title: 'Berbagi Informasi',
       summary: 'Tidak dijual ke pihak ketiga.',
-      content: 'DRStar tidak akan menjual atau menyebarkan informasi pribadi pengguna kepada pihak lain tanpa izin, kecuali diperlukan untuk proses layanan, pembayaran, penyelenggaraan event, atau diwajibkan oleh hukum.',
+      content: 'Lok-in tidak akan menjual atau menyebarkan informasi pribadi pengguna kepada pihak lain tanpa izin, kecuali diperlukan untuk proses layanan, pembayaran, penyelenggaraan event, atau diwajibkan oleh hukum.',
     },
     {
       icon: 'cookie',
@@ -100,13 +100,13 @@ const sections: Record<'terms' | 'privacy', LegalSection[]> = {
       icon: 'verified-user',
       title: 'Hak Pengguna',
       summary: 'Akses atas data pribadimu.',
-      content: 'Kamu dapat menghubungi tim DRStar kapan saja untuk menanyakan informasi mengenai data pribadi yang digunakan dalam layanan.',
+      content: 'Kamu dapat menghubungi tim Lok-in kapan saja untuk menanyakan informasi mengenai data pribadi yang digunakan dalam layanan.',
     },
     {
       icon: 'update',
       title: 'Pembaruan Kebijakan',
       summary: 'Perubahan dipublikasikan secara terbuka.',
-      content: 'Kebijakan Privasi ini dapat diperbarui sewaktu-waktu. Perubahan akan dipublikasikan melalui website DRStar. Dengan menggunakan layanan DRStar, kamu menyetujui pengumpulan dan penggunaan informasi sesuai kebijakan ini.',
+      content: 'Kebijakan Privasi ini dapat diperbarui sewaktu-waktu. Perubahan akan dipublikasikan melalui website Lok-in. Dengan menggunakan layanan Lok-in, kamu menyetujui pengumpulan dan penggunaan informasi sesuai kebijakan ini.',
     },
   ],
 };
@@ -126,8 +126,8 @@ export default function MobileLegal({ variant }: { variant: 'terms' | 'privacy' 
         title={isTerms ? 'Syarat & Ketentuan' : 'Kebijakan Privasi'}
         subtitle={
           isTerms
-            ? 'Ketentuan penggunaan layanan DRStar sebelum memesan tiket.'
-            : 'Bagaimana DRStar mengumpulkan, menggunakan, dan melindungi data pribadimu.'
+            ? 'Ketentuan penggunaan layanan Lok-in sebelum memesan tiket.'
+            : 'Bagaimana Lok-in mengumpulkan, menggunakan, dan melindungi data pribadimu.'
         }
       />
       <View style={styles.switcher}>

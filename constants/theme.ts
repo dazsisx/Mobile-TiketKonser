@@ -53,7 +53,7 @@ export const Fonts = Platform.select({
 });
 
 /**
- * Token desain DR Star. Nilainya disalin dari website FE
+ * Token desain Lok-in. Nilainya disalin dari website FE
  * (app/globals.css + *.module.css): kertas krem, tinta charcoal, emas, teal.
  */
 export const Brand = {
