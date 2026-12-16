@@ -8,11 +8,12 @@ import type { Scene3DInput } from '@/utils/venueGenerator';
 /**
  * Venue 3D (three.js) di dalam WebView. Scene-nya file yang sama dengan website
  * (utils/venue3d/scene.ts, dibundel offline ke assets/venue3d). Komponen ini hanya
- * jembatan: kirim data zona ke WebView dan teruskan kejadian masuk / keluar first-person.
+ * jembatan: kirim data zona ke WebView dan teruskan kejadian pilih zona / masuk / keluar first-person.
  */
 type FromWeb =
   | { type: 'boot' }
   | { type: 'ready' }
+  | { type: 'pick'; zoneId: string | null }
   | { type: 'enter'; zoneId: string }
   | { type: 'overview' }
   | { type: 'nogl' }
@@ -20,11 +21,14 @@ type FromWeb =
 
 export type VenueMap3DHandle = {
   enterZone: (zoneId: string) => void;
+  /** Sorot zona di denah tanpa masuk first-person (null = batal). */
+  focusZone: (zoneId: string | null) => void;
   exit: () => void;
 };
 
 export default function VenueMap3D({
   input,
+  onPickZone,
   onEnterZone,
   onOverview,
   onUnsupported,
@@ -32,6 +36,8 @@ export default function VenueMap3D({
   ref,
 }: {
   input: Scene3DInput;
+  /** Zona diketuk di denah (null = ketukan di luar zona). Belum first-person. */
+  onPickZone: (zoneId: string | null) => void;
   onEnterZone: (zoneId: string) => void;
   onOverview: () => void;
   /** Dipanggil kalau WebGL tidak ada / scene gagal dimuat. */
@@ -57,7 +63,15 @@ export default function VenueMap3D({
     [frame],
   );
 
-  useImperativeHandle(ref, () => ({ enterZone: (zoneId) => send({ type: 'enter', zoneId }), exit: () => send({ type: 'exit' }) }), [send]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      enterZone: (zoneId) => send({ type: 'enter', zoneId }),
+      focusZone: (zoneId) => send({ type: 'focus', zoneId }),
+      exit: () => send({ type: 'exit' }),
+    }),
+    [send],
+  );
 
   const handle = useCallback(
     (msg: FromWeb) => {
@@ -65,11 +79,12 @@ export default function VenueMap3D({
         bootedRef.current = true;
         send({ type: 'update', input: inputRef.current });
       } else if (msg.type === 'ready') setReady(true);
+      else if (msg.type === 'pick') onPickZone(msg.zoneId);
       else if (msg.type === 'enter') onEnterZone(msg.zoneId);
       else if (msg.type === 'overview') onOverview();
       else if (msg.type === 'nogl' || msg.type === 'error') onUnsupported();
     },
-    [onEnterZone, onOverview, onUnsupported, send],
+    [onPickZone, onEnterZone, onOverview, onUnsupported, send],
   );
 
   // data baru (stok, pilihan) -> kirim ulang

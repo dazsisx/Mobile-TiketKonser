@@ -7,6 +7,8 @@ import type { EventItem, TicketCategory } from '@/utils/api';
  */
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const HARI_PENDEK = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const BULAN_3 = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const BULAN_PENDEK = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
 
 function wib(iso: string) {
@@ -33,6 +35,12 @@ export function potongTanggal(iso: string) {
 export function formatHariTanggal(iso: string) {
   const d = wib(iso);
   return `${HARI[d.weekday]}, ${d.day} ${BULAN[d.month]} ${d.year}`;
+}
+
+/** "Sab, 12 Des 2026" (ringkas, untuk kartu daftar) */
+export function formatTanggalSingkat(iso: string) {
+  const d = wib(iso);
+  return `${HARI_PENDEK[d.weekday]}, ${d.day} ${BULAN_3[d.month]} ${d.year}`;
 }
 
 /** "19.00 WIB"; kosong bila jam tepat 00.00 (jam belum diketahui). */
