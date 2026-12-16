@@ -10,7 +10,7 @@ export type StoredUser = {
   id: number;
   nama: string;
   email: string;
-  role: 'admin' | 'admin_offline' | 'pelanggan';
+  role: string;
   avatar_url?: string | null;
   no_telepon?: string | null;
 };

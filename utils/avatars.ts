@@ -1,9 +1,10 @@
-import { Image, type ImageSourcePropType } from 'react-native';
+import { Image } from 'react-native';
 
 export type AvatarPreset = {
   id: string;
   gender: 'cowok' | 'cewek';
-  source: ImageSourcePropType;
+  /** Hasil require() gambar lokal (id aset). */
+  source: number;
 };
 
 /** 6 avatar bawaan (3 cowok, 3 cewek). Dipilih langsung di profil, tanpa perlu foto dari galeri. */
@@ -18,5 +19,5 @@ export const AVATAR_PRESETS: AvatarPreset[] = [
 
 /** Alamat file avatar bawaan (dev: dari Metro, rilis: file lokal) untuk diunggah ke backend. */
 export function avatarUri(preset: AvatarPreset) {
-  return Image.resolveAssetSource(preset.source).uri;
+  return Image.resolveAssetSource(preset.source)?.uri ?? '';
 }

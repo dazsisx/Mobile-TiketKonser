@@ -1,7 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
-  type ImageSourcePropType,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -33,7 +32,7 @@ export default function ProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [avatarLoading, setAvatarLoading] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pendingAvatar, setPendingAvatar] = useState<ImageSourcePropType | null>(null);
+  const [pendingAvatar, setPendingAvatar] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [confirmLogout, setConfirmLogout] = useState(false);
