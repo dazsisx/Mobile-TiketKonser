@@ -4,12 +4,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { Brand } from '@/constants/theme';
-import { KATEGORI, type PageSlug } from '@/utils/kategori';
+import { useKategori } from '@/contexts/KategoriContext';
+import type { KategoriDef, PageSlug } from '@/utils/kategori';
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+type Gaya = { icon: IconName; tint: string; color: string };
 
-/** Ikon + warna tiap kategori: latar pastel, ikon pekat dari keluarga warna yang sama dengan tema halaman kategorinya. */
-const GAYA: Record<PageSlug, { icon: IconName; tint: string; color: string }> = {
+/** Ikon + warna 12 kategori awal (dicari lewat slug): latar pastel, ikon pekat dari keluarga warna tema halamannya. */
+const GAYA_BAWAAN: Record<string, Gaya> = {
   semua: { icon: 'shape-plus', tint: '#FDECC8', color: '#B45309' },
   konser: { icon: 'microphone-variant', tint: '#D5EFE9', color: '#0F766E' },
   festival: { icon: 'firework', tint: '#FFE0D6', color: '#C42E16' },
@@ -25,28 +27,89 @@ const GAYA: Record<PageSlug, { icon: IconName; tint: string; color: string }> = 
   kuliner: { icon: 'silverware-fork-knife', tint: '#FFE3C7', color: '#B45309' },
 };
 
-const LABEL: Partial<Record<PageSlug, string>> = { 'stand-up-comedy': 'Stand-up' };
+/**
+ * Nama ikon yang diisi admin (kolom `ikon`, nama lucide seperti di website) -> ikon MaterialCommunityIcons.
+ * Nama yang tidak ada di sini memakai ikon label.
+ */
+const IKON: Record<string, IconName> = {
+  music: 'music',
+  'music-2': 'music-note',
+  'party-popper': 'firework',
+  mic: 'microphone',
+  'mic-vocal': 'microphone-variant',
+  'mic-2': 'microphone-variant',
+  guitar: 'guitar-acoustic',
+  laugh: 'emoticon-lol-outline',
+  sparkles: 'star-four-points',
+  drama: 'drama-masks',
+  trophy: 'trophy',
+  lightbulb: 'lightbulb-on-outline',
+  presentation: 'presentation',
+  frame: 'image-frame',
+  utensils: 'silverware-fork-knife',
+  tag: 'tag-outline',
+  ticket: 'ticket-outline',
+  film: 'movie-open-outline',
+  clapperboard: 'movie-open-outline',
+  camera: 'camera-outline',
+  brush: 'brush',
+  headphones: 'headphones',
+  radio: 'radio',
+  heart: 'heart',
+  star: 'star',
+  flame: 'fire',
+  zap: 'flash',
+  crown: 'crown',
+  coffee: 'coffee',
+  wine: 'glass-wine',
+  dumbbell: 'dumbbell',
+  bike: 'bike',
+  globe: 'earth',
+  users: 'account-group',
+  'graduation-cap': 'school',
+  'book-open': 'book-open-variant',
+};
+
+/** Campur warna hex dengan putih (0 = warna asli, 1 = putih) untuk latar pastel. */
+function pastel(hex: string, putih: number) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return '#EEEEEE';
+  const n = parseInt(m[1], 16);
+  const mix = (c: number) => Math.round(c + (255 - c) * putih).toString(16).padStart(2, '0');
+  return `#${mix((n >> 16) & 255)}${mix((n >> 8) & 255)}${mix(n & 255)}`;
+}
+
+/** Gaya chip: desain tulisan tangan untuk kategori awal, otomatis (dari warna tema + ikon admin) untuk kategori baru. */
+function gayaKategori(k: { slug: string; ikon?: string; ticketAccent?: string }): Gaya {
+  const bawaan = GAYA_BAWAAN[k.slug];
+  if (bawaan) return bawaan;
+  const warna = k.ticketAccent ?? '#0F766E';
+  return { icon: IKON[(k.ikon ?? '').toLowerCase()] ?? 'tag-outline', tint: pastel(warna, 0.82), color: warna };
+}
+
+const LABEL: Record<string, string> = { 'stand-up-comedy': 'Stand-up' };
 
 /**
  * Pintasan kategori: kotak membulat berwarna pastel + ikon, bisa digeser horizontal.
  * `activeSlug` (opsional) memberi cincin emas pada kategori yang sedang dipilih.
  */
 export default function CategoryChips({ onSelect, activeSlug }: { onSelect: (slug: PageSlug) => void; activeSlug?: PageSlug }) {
-  const items: { slug: PageSlug; label: string }[] = [
-    { slug: 'semua', label: 'Semua' },
-    ...KATEGORI.map((kategori) => ({ slug: kategori.slug as PageSlug, label: LABEL[kategori.slug] ?? kategori.label })),
+  const { kategori } = useKategori();
+  const items: { slug: PageSlug; label: string; def: Pick<KategoriDef, 'slug' | 'ikon' | 'ticketAccent'> | { slug: string } }[] = [
+    { slug: 'semua', label: 'Semua', def: { slug: 'semua' } },
+    ...kategori.map((k) => ({ slug: k.slug, label: LABEL[k.slug] ?? k.label, def: k })),
   ];
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
       {items.map((item) => (
-        <Chip key={item.slug} slug={item.slug} label={item.label} active={activeSlug === item.slug} onPress={() => onSelect(item.slug)} />
+        <Chip key={item.slug} def={item.def} label={item.label} active={activeSlug === item.slug} onPress={() => onSelect(item.slug)} />
       ))}
     </ScrollView>
   );
 }
 
-function Chip({ slug, label, active, onPress }: { slug: PageSlug; label: string; active: boolean; onPress: () => void }) {
-  const gaya = GAYA[slug];
+function Chip({ def, label, active, onPress }: { def: Parameters<typeof gayaKategori>[0]; label: string; active: boolean; onPress: () => void }) {
+  const gaya = gayaKategori(def);
   const scale = useSharedValue(1);
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (

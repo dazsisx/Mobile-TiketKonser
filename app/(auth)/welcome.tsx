@@ -8,10 +8,11 @@ import PosterMarquee from '@/components/auth/poster-marquee';
 import { BrandButton, DText, Kicker, Ribbon } from '@/components/ui/brand';
 import { BrandLogo } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
-import { KATEGORI_LABEL } from '@/utils/kategori';
+import { useKategori } from '@/contexts/KategoriContext';
 
 export default function WelcomeScreen() {
   const router = useRouter();
+  const { kategori } = useKategori();
   return (
     <SafeAreaView style={styles.safeArea}>
       <PosterMarquee />
@@ -40,7 +41,7 @@ export default function WelcomeScreen() {
           </Text>
         </Animated.View>
       </View>
-      <Ribbon words={KATEGORI_LABEL} bg={Brand.gold} color={Brand.ink} />
+      <Ribbon words={kategori.map((k) => k.label)} bg={Brand.gold} color={Brand.ink} />
     </SafeAreaView>
   );
 }

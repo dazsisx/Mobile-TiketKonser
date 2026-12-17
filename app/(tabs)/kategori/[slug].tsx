@@ -12,12 +12,12 @@ import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { fetchEvents, formatRupiah, getImageUrl, type EventItem } from '@/utils/api';
 import { formatHariTanggal, formatJamWib, rentangHarga } from '@/utils/format';
 import { SORT_KEYS, SORT_LABEL, cocokKata, urutkan, type SortKey } from '@/utils/jelajah';
+import { useKategori } from '@/contexts/KategoriContext';
 import {
-  PAGE_BY_SLUG,
-  PAGE_KATEGORI,
-  isPageSlug,
+  SEMUA,
   kategoriOf,
   tampilPublik,
+  type PageDef,
   type PageSlug,
 } from '@/utils/kategori';
 import { cocokKota, kotaLabelDariSlug, kotaOptions, toKotaParam } from '@/utils/kota';
@@ -33,7 +33,9 @@ export default function KategoriScreen() {
   const bottomSpace = useTabBarSpace();
   const params = useLocalSearchParams<{ slug?: string | string[]; kota?: string | string[]; q?: string | string[] }>();
   const rawSlug = param(params.slug) ?? 'semua';
-  const initialSlug: PageSlug = isPageSlug(rawSlug) ? rawSlug : 'semua';
+  const initialSlug: PageSlug = rawSlug;
+  // Tab = "Semua" + kategori dari admin (sama dengan website); slug yang sudah dihapus admin jatuh ke "Semua".
+  const { halaman, kategori, siap } = useKategori();
 
   const [slug, setSlug] = useState<PageSlug>(initialSlug);
   const [sort, setSort] = useState<SortKey>('terdekat');
@@ -70,21 +72,24 @@ export default function KategoriScreen() {
 
   // Jumlah per tab dihitung dengan filter kota + kata kunci yang sama, seperti website.
   const grouped = useMemo(() => {
-    const map = Object.fromEntries(PAGE_KATEGORI.map((k) => [k.slug, [] as EventItem[]])) as Record<PageSlug, EventItem[]>;
+    const map = Object.fromEntries(halaman.map((k) => [k.slug, [] as EventItem[]])) as Record<PageSlug, EventItem[]>;
     publik
       .filter((event) => cocokKota(event, kota))
       .filter((event) => cocokKata(event, q))
       .forEach((event) => {
-        map[kategoriOf(event)].push(event);
+        // acara tanpa kategori (atau kategorinya dihapus admin) hanya tampil di "Semua"
+        const k = kategoriOf(event, kategori);
+        if (k) map[k.slug]?.push(event);
         map.semua.push(event);
       });
     return map;
-  }, [publik, kota, q]);
+  }, [publik, kota, q, halaman, kategori]);
 
-  const list = useMemo(() => urutkan(grouped[slug], sort), [grouped, slug, sort]);
+  const list = useMemo(() => urutkan(grouped[slug] ?? [], sort), [grouped, slug, sort]);
   const kotaChoices = useMemo(() => kotaOptions(publik), [publik]);
 
-  const def = PAGE_BY_SLUG[slug];
+  const ditemukan = halaman.find((k) => k.slug === slug);
+  const def = ditemukan ?? SEMUA;
   const theme = def.theme;
   const loading = events === null && !error;
   const kelas = list.reduce((n, event) => n + (event.kategori_tiket?.length ?? 0), 0);
@@ -93,7 +98,13 @@ export default function KategoriScreen() {
     return range && (min === null || range.min < min) ? range.min : min;
   }, null);
   const filterAktif = kota !== null || q.trim() !== '';
-  const idx = PAGE_KATEGORI.findIndex((k) => k.slug === slug);
+  const idx = Math.max(0, halaman.indexOf(def));
+
+  // Kategori yang sedang dibuka dihapus admin (daftar sudah termuat, slug tidak ada lagi): pindah ke "Semua".
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (siap && !ditemukan) setSlug('semua');
+  }, [siap, ditemukan]);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={['top']}>
@@ -104,7 +115,7 @@ export default function KategoriScreen() {
         showsVerticalScrollIndicator={false}>
         {/* ===== pemilih kategori ===== */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-          {PAGE_KATEGORI.map((k, i) => {
+          {halaman.map((k, i) => {
             const active = k.slug === slug;
             return (
               <Pressable
@@ -116,7 +127,7 @@ export default function KategoriScreen() {
                 <Text style={[styles.tabTop, { color: active ? theme.onAccent : theme.muted }]}>{pad(i)}</Text>
                 <DText weight="extra" style={[styles.tabLabel, { color: active ? theme.onAccent : theme.ink }]}>{k.label}</DText>
                 <Text style={[styles.tabCount, { color: active ? theme.onAccent : theme.muted }]}>
-                  {events ? `${grouped[k.slug].length} acara` : 'memuat…'}
+                  {events ? `${grouped[k.slug]?.length ?? 0} acara` : 'memuat…'}
                 </Text>
               </Pressable>
             );
@@ -125,7 +136,7 @@ export default function KategoriScreen() {
 
         {/* ===== hero ===== */}
         <View style={styles.hero}>
-          <Kicker color={theme.accent}>{slug === 'semua' ? 'Semua kategori' : `Kategori ${pad(idx)} / ${pad(PAGE_KATEGORI.length - 1)}`}</Kicker>
+          <Kicker color={theme.accent}>{slug === 'semua' ? 'Semua kategori' : `Kategori ${pad(idx)} / ${pad(kategori.length)}`}</Kicker>
           <DText style={[styles.title, { color: theme.ink }]}>{def.label}</DText>
           <Text style={[styles.tagline, { color: theme.ink }]}>{def.tagline}</Text>
           <Text style={[styles.blurb, { color: theme.muted }]}>{def.blurb}</Text>
@@ -224,7 +235,7 @@ export default function KategoriScreen() {
   );
 }
 
-type Theme = (typeof PAGE_BY_SLUG)[PageSlug]['theme'];
+type Theme = PageDef['theme'];
 
 /** Perkiraan terang/gelap latar halaman dari luminans hex, untuk memilih gaya tombol/empty state. */
 function isDark(hex: string) {

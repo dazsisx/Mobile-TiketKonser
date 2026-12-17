@@ -71,7 +71,7 @@ export type EventItem = {
   banner?: string | null;
   artis_id: number;
   status: 'draft' | 'aktif' | 'ditutup' | 'selesai';
-  /** Jenis event untuk halaman kategori (utils/kategori.ts). */
+  /** Label kategori dari tabel kategori_event (dikelola admin). Kosong = belum dikategorikan. */
   kategori_event?: string | null;
   /** Kunci denah venue (arena | stadium | theater | club). Kosong = ditebak dari lokasi. */
   venue_layout?: string | null;
@@ -243,6 +243,27 @@ async function appendFile(form: FormData, field: string, uri: string, name: stri
 /** GET /event */
 export async function fetchEvents(): Promise<EventItem[]> {
   const res = await request<ApiListResponse<EventItem>>('/event');
+  return res.data;
+}
+
+// ===== Kategori acara (master data tabel kategori_event, dikelola admin) =====
+
+export type KategoriEventItem = {
+  id: number;
+  slug: string;
+  label: string;
+  kelompok: string;
+  ikon: string;
+  tagline: string;
+  deskripsi: string;
+  urutan: number;
+  /** jumlah acara dari semua status; layar kategori menghitung sendiri dari acara yang tampil publik */
+  jumlah_acara: number;
+};
+
+/** GET /event/kategori (publik) — sumber yang sama dengan halaman admin Kategori dan website */
+export async function fetchKategoriEvent(): Promise<KategoriEventItem[]> {
+  const res = await request<ApiListResponse<KategoriEventItem>>('/event/kategori');
   return res.data;
 }
 

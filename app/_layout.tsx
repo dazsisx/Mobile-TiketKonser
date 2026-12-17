@@ -18,6 +18,7 @@ import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { KategoriProvider } from '@/contexts/KategoriContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import LaunchSplash from '@/components/ui/launch-splash';
 import { LogBox } from 'react-native';
@@ -105,7 +106,9 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <RootNavigator />
+        <KategoriProvider>
+          <RootNavigator />
+        </KategoriProvider>
         <StatusBar style="dark" />
       </ThemeProvider>
     </AuthProvider>
