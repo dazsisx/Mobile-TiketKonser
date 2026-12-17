@@ -32,6 +32,7 @@ export default function VenueMap3D({
   onEnterZone,
   onOverview,
   onUnsupported,
+  onReady,
   height = 400,
   ref,
 }: {
@@ -42,6 +43,8 @@ export default function VenueMap3D({
   onOverview: () => void;
   /** Dipanggil kalau WebGL tidak ada / scene gagal dimuat. */
   onUnsupported: () => void;
+  /** Dipanggil sekali saat scene 3D selesai dibuat dan siap menerima perintah (mis. focusZone). */
+  onReady?: () => void;
   height?: number;
   ref?: Ref<VenueMap3DHandle>;
 }) {
@@ -78,13 +81,15 @@ export default function VenueMap3D({
       if (msg.type === 'boot') {
         bootedRef.current = true;
         send({ type: 'update', input: inputRef.current });
-      } else if (msg.type === 'ready') setReady(true);
-      else if (msg.type === 'pick') onPickZone(msg.zoneId);
+      } else if (msg.type === 'ready') {
+        setReady(true);
+        onReady?.();
+      } else if (msg.type === 'pick') onPickZone(msg.zoneId);
       else if (msg.type === 'enter') onEnterZone(msg.zoneId);
       else if (msg.type === 'overview') onOverview();
       else if (msg.type === 'nogl' || msg.type === 'error') onUnsupported();
     },
-    [onPickZone, onEnterZone, onOverview, onUnsupported, send],
+    [onPickZone, onEnterZone, onOverview, onUnsupported, onReady, send],
   );
 
   // data baru (stok, pilihan) -> kirim ulang

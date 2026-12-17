@@ -11,7 +11,7 @@ import { getHargaTermurah, getImageUrl, type EventItem } from '@/utils/api';
 const SLIDE_MS = 5000;
 const GAP = 12;
 const GUTTER = 16;
-const CARD_H = 176;
+const CARD_H = 196;
 const PAD = 12;
 const SHADE = 'rgba(17,24,39,0.55)';
 const PANEL_SOLID = '#111827';
@@ -23,7 +23,12 @@ function PromoCard({ event, width, onOpen }: { event: EventItem; width: number; 
   const url = getImageUrl(event.poster ?? event.image_url ?? event.banner);
   const closed = event.status === 'ditutup';
   const hasPrice = Boolean(event.kategori_tiket?.length) && !closed;
-  const posterW = Math.round(width * 0.38);
+  const [ratio, setRatio] = useState(3 / 4);
+  // kotak poster mengikuti rasio asli gambar, jadi poster utuh tanpa ruang kosong/blur di sekelilingnya
+  const maxW = Math.round(width * 0.46);
+  const maxH = CARD_H - PAD * 2;
+  const posterW = Math.round(Math.min(maxW, maxH * ratio));
+  const posterH = Math.round(posterW / ratio);
 
   return (
     <Pressable
@@ -44,9 +49,19 @@ function PromoCard({ event, width, onOpen }: { event: EventItem; width: number; 
       <Grain />
 
       <View style={styles.inner}>
-        {/* poster asli, rasio asli, utuh (contain) */}
-        <View style={{ width: posterW, height: CARD_H - PAD * 2 }}>
-          {url ? <Image source={{ uri: url }} contentFit="contain" contentPosition="center" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} /> : null}
+        <View style={{ width: maxW, height: maxH, justifyContent: 'center' }}>
+          {url ? (
+            <Image
+              source={{ uri: url }}
+              contentFit="fill"
+              cachePolicy="memory-disk"
+              onLoad={(e) => {
+                const { width: w, height: h } = e.source;
+                if (w && h) setRatio(w / h);
+              }}
+              style={{ width: posterW, height: posterH, borderRadius: 10 }}
+            />
+          ) : null}
         </View>
 
         <View style={styles.info}>

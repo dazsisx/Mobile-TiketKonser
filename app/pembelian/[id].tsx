@@ -1,18 +1,20 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Image } from 'expo-image';
+import * as MediaLibrary from 'expo-media-library/legacy';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { captureRef } from 'react-native-view-shot';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import ETicketCard, { type ETicketData } from '@/components/pembelian/eticket-card';
 import PurchaseHeader from '@/components/pembelian/purchase-header';
 import SnapEmbed from '@/components/pembelian/snap-embed';
-import { BrandButton, DText, EmptyState, Perforation, SectionTitle, Skeleton, StatusBadge } from '@/components/ui/brand';
+import { BrandButton, DText, EmptyState, Skeleton, StatusBadge } from '@/components/ui/brand';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
-import { STATUS_LABEL, STATUS_TONE, formatSisaWaktu, refundInfo, statusOf } from '@/utils/format';
+import { STATUS_LABEL, STATUS_TONE, formatHariTanggal, formatJamWib, formatSisaWaktu, refundInfo, statusOf } from '@/utils/format';
 import Grain from '@/components/ui/grain';
 import { fetchEventById, fetchMyOrder, serverNow, uploadPaymentProof, formatJam, formatRupiah, formatTanggal, getImageUrl, type EventItem, type Order } from '@/utils/api';
 
@@ -84,6 +86,11 @@ export default function OrderStatusScreen() {
   const [proof, setProof] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const { width: screenW } = useWindowDimensions();
+  const ticketRefs = useRef<(React.ComponentRef<typeof View> | null)[]>([]);
+  const [slide, setSlide] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveNote, setSaveNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   const poll = useCallback(async () => {
     try {
@@ -190,6 +197,43 @@ export default function OrderStatusScreen() {
     router.replace('/(tabs)/orders');
   }
 
+  /** Simpan kartu e-ticket (lengkap dengan QR) sebagai gambar ke galeri. */
+  async function saveTickets(indexes: number[]) {
+    if (saving || indexes.length === 0) return;
+    setSaving(true);
+    setSaveNote(null);
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await MediaLibrary.requestPermissionsAsync(true);
+        if (!permission.granted) {
+          setSaveNote({ ok: false, text: 'Izinkan akses galeri agar e-ticket bisa disimpan.' });
+          return;
+        }
+      }
+      let saved = 0;
+      for (const index of indexes) {
+        const node = ticketRefs.current[index];
+        if (!node) continue;
+        if (Platform.OS === 'web') {
+          const dataUri = await captureRef(node as never, { format: 'png', quality: 1, result: 'data-uri' });
+          const link = document.createElement('a');
+          link.href = dataUri;
+          link.download = `e-ticket-${order?.kode_tiket ?? order?.id}-${index + 1}.png`;
+          link.click();
+        } else {
+          const uri = await captureRef(node as never, { format: 'png', quality: 1, result: 'tmpfile' });
+          await MediaLibrary.saveToLibraryAsync(uri);
+        }
+        saved += 1;
+      }
+      setSaveNote({ ok: true, text: saved > 1 ? `${saved} e-ticket tersimpan di galeri.` : 'E-ticket tersimpan di galeri.' });
+    } catch (caught) {
+      setSaveNote({ ok: false, text: caught instanceof Error ? caught.message : 'E-ticket gagal disimpan.' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading) {
     return (
       <View style={styles.page}>
@@ -245,11 +289,15 @@ export default function OrderStatusScreen() {
         {/* ===== status ===== */}
         <View style={styles.statusBlock}>
           <Grain />
-          <View style={[styles.statusIcon, { backgroundColor: TONE_COLOR[info.tone] }]}>
-            <MaterialIcons name={info.icon} size={28} color={Brand.ink} />
+          <View style={styles.statusRow}>
+            <View style={[styles.statusIcon, { backgroundColor: TONE_COLOR[info.tone] }]}>
+              <MaterialIcons name={info.icon} size={26} color={Brand.ink} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <DText style={styles.statusTitle}>{info.title}</DText>
+              <Text style={styles.statusDesc}>{stage === 'lunas' ? 'Geser untuk melihat semua e-ticket.' : info.desc}</Text>
+            </View>
           </View>
-          <DText style={styles.statusTitle}>{info.title}</DText>
-          <Text style={styles.statusDesc}>{info.desc}</Text>
         </View>
 
         <View style={styles.body}>
@@ -314,44 +362,73 @@ export default function OrderStatusScreen() {
 
           {/* ===== e-ticket ===== */}
           {stage === 'lunas' ? (
-            <View style={{ gap: 14 }}>
-              <SectionTitle title="E-ticket" hint="Tunjukkan QR ini saat masuk venue. Satu QR berlaku untuk satu tiket." />
-              {tickets.length === 0 ? (
-                <EmptyState icon="qr-code-2" title="Tiket disiapkan" text="Tiketmu sedang disiapkan. Tarik ke atas atau periksa status lagi." action={<BrandButton label="Periksa lagi" tone="ink" compact onPress={() => void poll()} />} />
-              ) : (
-                tickets.map((ticket) => {
-                  const active = ticket.status === 'aktif';
-                  return (
-                    <View key={ticket.nomor_urut} style={styles.qrCard}>
-                      <View style={styles.qrTop}>
-                        <DText style={styles.qrTitle}>Tiket {ticket.nomor_urut} / {order.jumlah}</DText>
-                        <StatusBadge
-                          tone={active ? 'ok' : ticket.status === 'terpakai' ? 'off' : 'bad'}
-                          label={active ? 'Aktif' : ticket.status === 'terpakai' ? 'Sudah digunakan' : 'Dibatalkan'}
-                        />
+            tickets.length === 0 ? (
+              <EmptyState icon="qr-code-2" title="Tiket disiapkan" text="Tiketmu sedang disiapkan. Tarik ke atas atau periksa status lagi." action={<BrandButton label="Periksa lagi" tone="ink" compact onPress={() => void poll()} />} />
+            ) : (
+              <View style={{ gap: 12 }}>
+                <ScrollView
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  style={{ marginHorizontal: -16 }}
+                  onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / screenW))}>
+                  {tickets.map((ticket, index) => {
+                    const data: ETicketData = {
+                      eventName,
+                      dateText: event?.tanggal ? formatHariTanggal(event.tanggal) : order.event?.tanggal ? formatHariTanggal(order.event.tanggal) : '',
+                      timeText: event?.tanggal ? formatJamWib(event.tanggal) : order.event?.tanggal ? formatJamWib(order.event.tanggal) : '',
+                      venue: event?.lokasi ?? order.event?.lokasi ?? '',
+                      className: order.kategori_tiket?.nama_kelas ?? 'Tiket',
+                      nomor: ticket.nomor_urut,
+                      total: order.jumlah,
+                      bookingCode,
+                      qrUri: ticket.qr_code ? qrSource(ticket.qr_code) : null,
+                      status: ticket.status === 'aktif' ? 'aktif' : ticket.status === 'terpakai' ? 'terpakai' : 'batal',
+                    };
+                    return (
+                      <View key={ticket.nomor_urut} style={{ width: screenW, alignItems: 'center' }}>
+                        <ETicketCard data={data} width={Math.min(screenW, 460)} captureRef={(node) => { ticketRefs.current[index] = node; }} />
                       </View>
-                      <Perforation hole={Brand.paper} />
-                      <View style={styles.qrBody}>
-                        {active && ticket.qr_code ? (
-                          <View style={styles.qrImgWrap}>
-                            <Image
-                              source={{ uri: qrSource(ticket.qr_code) }}
-                              accessibilityLabel={`QR tiket ${ticket.nomor_urut} dari ${order.jumlah}, kode booking ${bookingCode}`}
-                              contentFit="contain"
-                              style={{ width: '100%', height: '100%' }}
-                            />
-                          </View>
-                        ) : (
-                          <Text style={styles.muted}>
-                            {ticket.status === 'terpakai' ? 'Tiket ini sudah dipakai untuk masuk venue.' : 'Tiket ini tidak berlaku.'}
-                          </Text>
-                        )}
-                      </View>
+                    );
+                  })}
+                </ScrollView>
+
+                {tickets.length > 1 ? (
+                  <View style={styles.dots} accessibilityLabel={`Tiket ${slide + 1} dari ${tickets.length}`}>
+                    {tickets.map((ticket, index) => (
+                      <View key={ticket.nomor_urut} style={[styles.dot, index === slide && styles.dotOn]} />
+                    ))}
+                  </View>
+                ) : null}
+
+                <BrandButton
+                  label={tickets.length > 1 ? `Simpan tiket ${slide + 1} ke galeri` : 'Simpan e-ticket ke galeri'}
+                  icon="file-download"
+                  loading={saving}
+                  disabled={tickets[slide]?.status !== 'aktif'}
+                  onPress={() => void saveTickets([slide])}
+                />
+                {tickets.filter((t) => t.status === 'aktif').length > 1 ? (
+                  <BrandButton
+                    tone="ghost"
+                    label="Simpan semua tiket"
+                    trailing={false}
+                    disabled={saving}
+                    onPress={() => void saveTickets(tickets.map((t, i) => (t.status === 'aktif' ? i : -1)).filter((i) => i >= 0))}
+                  />
+                ) : null}
+                {saveNote ? (
+                  saveNote.ok ? (
+                    <View style={styles.saveOk} accessibilityLiveRegion="polite">
+                      <MaterialIcons name="check-circle" size={16} color={Brand.teal} />
+                      <Text style={styles.saveOkText}>{saveNote.text}</Text>
                     </View>
-                  );
-                })
-              )}
-            </View>
+                  ) : (
+                    <ErrorBanner message={saveNote.text} />
+                  )
+                ) : null}
+              </View>
+            )
           ) : null}
 
           {/* ===== pembatalan & refund ===== */}
@@ -420,11 +497,17 @@ const styles = StyleSheet.create({
   expiring: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: '#FBE6B8' },
   expiringText: { flex: 1, color: '#6B4300', fontSize: 13, lineHeight: 19, fontWeight: '600' },
   page: { flex: 1, backgroundColor: Brand.paper },
-  statusBlock: { backgroundColor: Brand.ink, paddingHorizontal: 16, paddingBottom: 30, alignItems: 'flex-start' },
-  statusIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  statusTitle: { marginTop: 14, color: '#FFFFFF', fontSize: 44, lineHeight: 41 },
-  statusDesc: { marginTop: 10, color: 'rgba(255,255,255,0.78)', fontSize: 14.5, lineHeight: 22, maxWidth: 460 },
-  body: { padding: 16, paddingTop: 24, gap: 18 },
+  statusBlock: { backgroundColor: Brand.ink, paddingHorizontal: 16, paddingBottom: 38 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  statusIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  statusTitle: { color: '#FFFFFF', fontSize: 30, lineHeight: 30 },
+  statusDesc: { marginTop: 4, color: 'rgba(255,255,255,0.78)', fontSize: 13.5, lineHeight: 19 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(31,41,55,0.2)' },
+  dotOn: { width: 18, backgroundColor: Brand.gold },
+  saveOk: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  saveOkText: { color: Brand.teal, fontSize: 13, fontWeight: '700' },
+  body: { padding: 16, paddingTop: 20, gap: 18 },
   card: { borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Brand.line, overflow: 'hidden' },
   cardPad: { padding: 18 },
   label: { color: Brand.gray, fontSize: 11, fontWeight: '700', letterSpacing: 1.8 },
@@ -437,11 +520,6 @@ const styles = StyleSheet.create({
   muted: { color: Brand.gray, fontSize: 13, lineHeight: 19 },
   methodTitle: { color: Brand.ink, fontSize: 15, fontWeight: '800' },
   browserLink: { color: Brand.teal, fontSize: 13, fontWeight: '700', textAlign: 'center', paddingVertical: 4 },
-  qrCard: { borderRadius: 16, backgroundColor: Brand.authPaper, borderWidth: 1.5, borderColor: Brand.line },
-  qrTop: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  qrTitle: { fontSize: 26, lineHeight: 26, color: Brand.authPaperInk },
-  qrBody: { padding: 18, alignItems: 'center' },
-  qrImgWrap: { width: 220, height: 220, padding: 10, borderRadius: 12, backgroundColor: '#FFFFFF' },
   booking: { borderRadius: 16, backgroundColor: Brand.authBg, padding: 18 },
   code: { marginTop: 4, color: Brand.authInk, fontSize: 38, lineHeight: 40, letterSpacing: 1 },
   bookingNote: { marginTop: 6, color: 'rgba(255,244,220,0.7)', fontSize: 12.5 },

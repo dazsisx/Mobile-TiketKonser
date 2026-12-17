@@ -52,7 +52,16 @@
           "microphonePermission": false
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-status-bar",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Izinkan Lok-in mengakses foto untuk menyimpan e-ticket.",
+          "savePhotosPermission": "Izinkan Lok-in menyimpan e-ticket ke galeri.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

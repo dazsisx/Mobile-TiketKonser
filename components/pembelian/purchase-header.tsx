@@ -1,6 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Fragment } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -57,17 +58,19 @@ export default function PurchaseHeader({
               const done = n < step;
               const active = n === step;
               return (
-                <View key={label} style={[styles.step, index > 0 && { flex: active ? 0 : 1 }]}>
+                <Fragment key={label}>
                   {index > 0 ? <View style={[styles.link, (done || active) && { backgroundColor: Brand.gold }]} /> : null}
-                  <View style={[styles.stepNum, active && styles.stepNumActive, done && styles.stepNumDone]}>
-                    {done ? (
-                      <MaterialIcons name="check" size={13} color={Brand.ink} />
-                    ) : (
-                      <DText weight="extra" style={[styles.stepNumText, active && { color: Brand.ink }]}>{n}</DText>
-                    )}
+                  <View style={styles.step}>
+                    <View style={[styles.stepNum, active && styles.stepNumActive, done && styles.stepNumDone]}>
+                      {done ? (
+                        <MaterialIcons name="check" size={13} color={Brand.ink} />
+                      ) : (
+                        <DText weight="extra" style={[styles.stepNumText, active && { color: Brand.ink }]}>{n}</DText>
+                      )}
+                    </View>
+                    {active ? <Text numberOfLines={1} style={[styles.stepLabel, { color: '#FFFFFF' }]}>{label}</Text> : null}
                   </View>
-                  {active || done ? <Text numberOfLines={1} style={[styles.stepLabel, active && { color: '#FFFFFF' }]}>{label}</Text> : null}
-                </View>
+                </Fragment>
               );
             })}
           </View>
@@ -85,8 +88,8 @@ const styles = StyleSheet.create({
   title: { color: '#FFFFFF', fontSize: 20, lineHeight: 21 },
   meta: { marginTop: 3, color: 'rgba(255,255,255,0.72)', fontSize: 12.5 },
   steps: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  link: { flex: 1, minWidth: 14, height: 2, borderRadius: 1, marginRight: 2, backgroundColor: 'rgba(255,255,255,0.22)' },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  link: { flex: 1, minWidth: 12, height: 2, borderRadius: 1, marginHorizontal: 8, backgroundColor: 'rgba(255,255,255,0.22)' },
   stepNum: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center' },
   stepNumActive: { backgroundColor: Brand.gold, borderColor: Brand.gold },
   stepNumDone: { backgroundColor: Brand.mint, borderColor: Brand.mint },

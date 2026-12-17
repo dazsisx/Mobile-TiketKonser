@@ -1,11 +1,11 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackPill, BrandButton, DateChip, DText, EmptyState, Kicker, Skeleton } from '@/components/ui/brand';
+import PosterFit from '@/components/ui/poster-fit';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
 import { fetchEvents, formatRupiah, getImageUrl, type EventItem } from '@/utils/api';
@@ -285,19 +285,17 @@ function CategoryEventCard({ event, accent, onPress }: { event: EventItem; accen
 
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Lihat detail ${event.nama_event}`} onPress={onPress} style={styles.card}>
-      <View style={styles.poster}>
-        {poster ? (
-          <Image source={{ uri: poster }} contentFit="cover" transition={200} style={StyleSheet.absoluteFill} />
-        ) : (
+      <PosterFit uri={poster} style={styles.poster}>
+        {!poster ? (
           <View style={styles.posterEmpty}>
             <DText numberOfLines={3} style={{ fontSize: 28, lineHeight: 28, textAlign: 'center' }}>{event.nama_event}</DText>
           </View>
-        )}
+        ) : null}
         <DateChip iso={event.tanggal} style={{ position: 'absolute', left: 10, top: 10 }} />
         {!open ? (
           <View style={styles.closed}><Text style={styles.closedText}>PENJUALAN DITUTUP</Text></View>
         ) : null}
-      </View>
+      </PosterFit>
       <View style={styles.cardBody}>
         <Text style={styles.when}>{formatHariTanggal(event.tanggal)}{jam ? ` · ${jam}` : ''}</Text>
         <DText numberOfLines={2} style={styles.evTitle}>{event.nama_event}</DText>
@@ -353,7 +351,7 @@ const styles = StyleSheet.create({
   listCount: { fontSize: 12.5 },
   reset: { fontSize: 13, fontWeight: '800' },
   card: { borderRadius: 16, backgroundColor: Brand.authPaper, overflow: 'hidden' },
-  poster: { width: '100%', aspectRatio: 16 / 9, backgroundColor: Brand.poster },
+  poster: { width: '100%', aspectRatio: 4 / 3 },
   posterEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
   closed: { position: 'absolute', right: 10, top: 10, paddingVertical: 4, paddingHorizontal: 9, borderRadius: 999, backgroundColor: 'rgba(17,24,39,0.82)' },
   closedText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800', letterSpacing: 1 },

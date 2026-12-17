@@ -1,6 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
@@ -16,6 +15,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandButton, DText, EmptyState, Kicker, Skeleton } from '@/components/ui/brand';
+import PosterFit from '@/components/ui/poster-fit';
 import { ErrorBanner } from '@/components/ui/mobile-ui';
 import { Brand } from '@/constants/theme';
 import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
@@ -424,16 +424,14 @@ function CategoryEventCard({
         accessibilityLabel={`Lihat detail ${event.nama_event}`}
         onPress={onPress}
         style={({ pressed }) => [styles.card, !open && { opacity: 0.78 }, pressed && { transform: [{ scale: 0.985 }] }]}>
-        <View style={styles.poster}>
-          {poster ? (
-            <Image source={{ uri: poster }} contentFit="cover" transition={200} style={StyleSheet.absoluteFill} />
-          ) : (
+        <PosterFit uri={poster} blur={18} style={styles.poster}>
+          {!poster ? (
             <View style={styles.posterEmpty}>
               <DText numberOfLines={4} style={{ fontSize: 15, lineHeight: 16, textAlign: 'center' }}>{event.nama_event}</DText>
             </View>
-          )}
+          ) : null}
           {!open ? <View style={styles.closed}><Text style={styles.closedText}>DITUTUP</Text></View> : null}
-        </View>
+        </PosterFit>
         <View style={styles.cardBody}>
           <Text numberOfLines={1} style={styles.when}>
             <Text style={[styles.whenDate, { color: accent }]}>{`${hari} ${bulan}`}</Text>
@@ -492,7 +490,7 @@ const styles = StyleSheet.create({
   sortButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 34, paddingLeft: 8, paddingRight: 12, borderRadius: 999, borderWidth: 1.5 },
   sortText: { fontSize: 12.5, fontWeight: '700' },
   card: { flexDirection: 'row', borderRadius: 14, backgroundColor: Brand.authPaper, overflow: 'hidden' },
-  poster: { width: 92, minHeight: 124, backgroundColor: Brand.poster },
+  poster: { width: 104, minHeight: 140 },
   posterEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 8 },
   closed: { position: 'absolute', left: 6, bottom: 6, paddingVertical: 3, paddingHorizontal: 7, borderRadius: 999, backgroundColor: 'rgba(17,24,39,0.82)' },
   closedText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },

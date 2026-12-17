@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Circle, Defs, Path, Pattern, Rect } from 'react-native-svg';
 
+import VenueMap3D, { type VenueMap3DHandle } from '@/components/events/venue-map-3d';
 import Grain from '@/components/ui/grain';
 import { BrandButton, DText, Kicker } from '@/components/ui/brand';
 import { BrandLogo } from '@/components/ui/mobile-ui';
@@ -29,11 +30,12 @@ import { Brand } from '@/constants/theme';
 import { fetchEvents, getImageUrl } from '@/utils/api';
 import { tampilPublik } from '@/utils/kategori';
 import { markOnboardingSeen } from '@/utils/session-storage';
+import { buildSceneInput, generateVenue, type GenTier } from '@/utils/venueGenerator';
 
 /**
  * Onboarding tiga slide, tampil sekali untuk pengguna yang belum masuk. Latar sama dengan layar Welcome
  * (hijau tua + krem + emas) supaya terasa satu alur. Ilustrasi digambar langsung dari bahasa visual aplikasi:
- * poster bertumpuk, denah zona, dan tiket sobek ber-QR.
+ * poster bertumpuk, denah venue 3D (tribun bertingkat, sama dengan halaman pembelian), dan tiket sobek ber-QR.
  */
 
 const PAGES = [
@@ -135,8 +137,108 @@ function PosterFan({ vis, scale }: { vis: SharedValue<number>; scale: number }) 
 }
 
 /* ------------------------------------------------------------------ */
-/* ilustrasi 2: denah zona                                            */
+/* ilustrasi 2: denah venue 3D                                        */
 /* ------------------------------------------------------------------ */
+
+// Kategori contoh (bukan data event asli) untuk membangun venue lewat generator yang sama dengan halaman pembelian:
+// dua zona berdiri di lantai + tribun bawah + tribun atas. Nama dengan kata "pit"/"festival"/"tribun" menentukan jenis zonanya.
+const DEMO_TIERS: GenTier[] = [
+  { id: 1, nama_kelas: 'Front Pit', harga: 1500000, kuota: 300, terjual: 232 },
+  { id: 2, nama_kelas: 'Festival', harga: 900000, kuota: 800, terjual: 360 },
+  { id: 3, nama_kelas: 'Tribun Bawah', harga: 650000, kuota: 600, terjual: 210 },
+  { id: 4, nama_kelas: 'Tribun Atas', harga: 400000, kuota: 700, terjual: 150 },
+];
+
+const DEMO_ROTATE_MS = 2200;
+
+function ZoneMap({ vis }: { vis: SharedValue<number> }) {
+  const mapRef = useRef<VenueMap3DHandle>(null);
+  const [mounted, setMounted] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [active, setActive] = useState(0);
+
+  const layout = useMemo(() => generateVenue(DEMO_TIERS), []);
+  const input = useMemo(() => buildSceneInput(layout, DEMO_TIERS, null, true, ''), [layout]);
+
+  // WebView + three.js cukup berat: tidak dimuat sampai slide ini hampir terlihat, atau sambil menunggu di slide 1.
+  useAnimatedReaction(
+    () => vis.value > 0.25,
+    (now, prev) => {
+      if (now && !prev) scheduleOnRN(setMounted, true);
+    },
+    []
+  );
+  useEffect(() => {
+    const t = setTimeout(() => setMounted(true), 1800);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Setelah scene siap, sorot zona bergantian (tampilan ini hanya ilustrasi, tidak bisa diketuk).
+  useEffect(() => {
+    if (!ready) return;
+    let i = 0;
+    const show = () => {
+      setActive(i);
+      mapRef.current?.focusZone(layout.zones[i].id);
+    };
+    show();
+    const timer = setInterval(() => {
+      i = (i + 1) % layout.zones.length;
+      show();
+    }, DEMO_ROTATE_MS);
+    return () => clearInterval(timer);
+  }, [ready, layout]);
+
+  const noop = useCallback(() => undefined, []);
+  const onReady = useCallback(() => setReady(true), []);
+  const onUnsupported = useCallback(() => setFailed(true), []);
+
+  const wrap = useAnimatedStyle(() => ({ opacity: vis.value, transform: [{ translateY: (1 - vis.value) * 24 }] }));
+
+  // Perangkat tanpa WebGL: pakai ilustrasi datar supaya slide tidak kosong.
+  if (failed) return <ZoneMapFlat vis={vis} />;
+
+  const zone = layout.zones[active];
+  const tiers = DEMO_TIERS.filter((t) => zone.tierIds.includes(t.id));
+  const kuota = tiers.reduce((a, t) => a + t.kuota, 0);
+  const sisa = tiers.reduce((a, t) => a + Math.max(0, t.kuota - t.terjual), 0);
+  const ratio = kuota > 0 ? sisa / kuota : 0;
+
+  return (
+    <Animated.View style={[styles.artBox, wrap]}>
+      <View style={styles.mapCard3d} pointerEvents="none">
+        {mounted ? (
+          <VenueMap3D
+            ref={mapRef}
+            input={input}
+            height={208}
+            onPickZone={noop}
+            onEnterZone={noop}
+            onOverview={noop}
+            onReady={onReady}
+            onUnsupported={onUnsupported}
+          />
+        ) : (
+          <View style={styles.mapPlaceholder} />
+        )}
+      </View>
+
+      <Animated.View key={zone.id} entering={FadeInDown.duration(260)} style={styles.zoneChip}>
+        <View style={[styles.zoneDot, { backgroundColor: zone.fill }]} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.zoneName}>{zone.label}</Text>
+          <View style={styles.zoneTrack}>
+            <View style={[styles.zoneFill, { width: `${ratio * 100}%`, backgroundColor: ratio < 0.4 ? '#DC2626' : Brand.teal }]} />
+          </View>
+        </View>
+        <Text style={styles.zoneLeft}>{ratio < 0.4 ? 'Hampir habis' : 'Masih ada'}</Text>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+/* Cadangan datar untuk perangkat tanpa WebGL; tidak tampil di perangkat normal. */
 
 const ZONES = [
   { name: 'Front Pit', fill: '#E0475B', kuota: 0.34, d: 'M86 70 L194 70 L212 104 L68 104 Z', pattern: 'dots' as const },
@@ -144,7 +246,7 @@ const ZONES = [
   { name: 'Festival', fill: '#0F766E', kuota: 0.9, d: 'M40 152 L240 152 L262 190 L18 190 Z', pattern: 'dots' as const },
 ];
 
-function ZoneMap({ vis }: { vis: SharedValue<number> }) {
+function ZoneMapFlat({ vis }: { vis: SharedValue<number> }) {
   const [active, setActive] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setActive((n) => (n + 1) % ZONES.length), 1900);
@@ -452,6 +554,8 @@ const styles = StyleSheet.create({
 
   // denah
   mapCard: { width: 300, height: 220, padding: 10, borderRadius: 18, backgroundColor: CREAM, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  mapCard3d: { width: 300, height: 220, padding: 6, borderRadius: 20, backgroundColor: CREAM, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  mapPlaceholder: { width: '100%', height: 208, borderRadius: 16, backgroundColor: '#1c2227' },
   zoneChip: { position: 'absolute', bottom: 6, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
   zoneDot: { width: 14, height: 14, borderRadius: 7 },
   zoneName: { color: INK, fontSize: 14.5, fontWeight: '800' },

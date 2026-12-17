@@ -1,5 +1,4 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Image } from 'expo-image';
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -24,6 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Path, Text as SvgText, TextPath } from 'react-native-svg';
 
+import PosterFit from '@/components/ui/poster-fit';
 import { Brand, Display } from '@/constants/theme';
 import { formatRupiah, getImageUrl, type EventItem } from '@/utils/api';
 import { potongTanggal, rentangHarga } from '@/utils/format';
@@ -289,10 +289,8 @@ export function PosterCard({
   return (
     <Animated.View entering={FadeInDown.delay(Math.min(index, 6) * 70).springify().damping(18).stiffness(110)} style={width ? { width } : undefined}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Lihat detail ${event.nama_event}`} onPress={onPress}>
-        <View style={styles.poster}>
-          {url ? (
-            <Image source={{ uri: url }} contentFit="cover" transition={250} style={StyleSheet.absoluteFill} />
-          ) : (
+        <PosterFit uri={url} style={styles.poster}>
+          {url ? null : (
             <View style={styles.posterEmpty}>
               <DText numberOfLines={3} style={styles.posterEmptyText}>{event.nama_event}</DText>
             </View>
@@ -310,7 +308,7 @@ export function PosterCard({
               <Text style={styles.closedText}>DITUTUP</Text>
             </View>
           ) : null}
-        </View>
+        </PosterFit>
         <Text numberOfLines={2} style={styles.cardTitle}>{event.nama_event}</Text>
         <View style={styles.cardLoc}>
           <MaterialIcons name="place" size={12} color={Brand.gray} />
@@ -509,7 +507,7 @@ const styles = StyleSheet.create({
   badgeDot: { width: 7, height: 7, borderRadius: 4 },
   badgeText: { fontSize: 11.5, fontWeight: '700' },
   hole: { position: 'absolute', top: -10, width: 20, height: 20, borderRadius: 10 },
-  poster: { aspectRatio: 16 / 9, borderRadius: 12, overflow: 'hidden', backgroundColor: Brand.poster },
+  poster: { aspectRatio: 4 / 3, borderRadius: 12 },
   posterEmpty: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 14, paddingBottom: 30 },
   posterEmptyText: { fontSize: 26, lineHeight: 25, textAlign: 'center', color: 'rgba(31,41,55,0.7)' },
   notch: { position: 'absolute', top: '62%', width: 14, height: 14, borderRadius: 7, backgroundColor: Brand.paper },
